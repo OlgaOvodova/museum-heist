@@ -155,6 +155,36 @@ function walk(p,d,c=[]){
 
 
 
+// Two incident inner half-planes are necessary to see a convex corner.
+// Count a largest set of corners with pairwise disjoint closed cones in the box.
+function lowerBound(p){
+ const sign=Math.sign(area(p))
+ function line(a,b){return [sign*(a[1]-b[1]),sign*(b[0]-a[0]),sign*(a[0]*b[1]-b[0]*a[1])]}
+ const walls=edges(p).map(e=>line(...e))
+ const box=[[1,0,0],[0,1,0],[-1,0,20],[0,-1,20]]
+ function feasible(lines){
+  for(let [a,b,c] of lines)for(let [d,e,f] of lines){
+   let det=a*e-b*d
+   if(!det)continue
+   let x=b*f-c*e,y=c*d-a*f
+   if(lines.every(([u,v,w])=>(u*x+v*y+w*det)*Math.sign(det)>=0))return true
+  }
+  return false
+ }
+ let best=feasible(walls)?1:2
+ let cones=p.flatMap((q,i)=>sign*orient(p.at(i-1),q,p[(i+1)%p.length])>0?[[walls.at(i-1),walls[i]]]:[])
+ let apart=cones.map(a=>cones.map(b=>!feasible([...box,...a,...b])))
+ function visit(ids,n){
+  best=Math.max(best,n)
+  while(n+ids.length>best){
+   let j=ids.pop()
+   visit(ids.filter(i=>apart[i][j]),n+1)
+  }
+ }
+ visit([...cones.keys()],0)
+ return best
+}
+
 ;
 
 
@@ -232,11 +262,18 @@ function setPoint(a){
 }
 function resizeComb(n){S.k=n;S.data[3]=fresh();resetUI();notice='Число зубцов изменилось. Расстановка сброшена.'}
 const forward=(label,f,off=false)=>btn(label,f,'blue',off)
+function verdict(g){
+ const bound=example?example.g.length:lowerBound(p)
+ if(g.length===bound)return 'Это минимум!'
+ if(example||g.length>4||g.some((_,i)=>coverage(p,g.filter((_,j)=>j!==i)).full))
+  return 'Это не минимум. Можно обойтись меньшим числом охранников.'
+ return 'Минимум пока не доказан. Нужно не меньше '+bound+'.'
+}
 function research(){
  let html=''
  if(id===3)html+=row(btn('− Убрать зубец',()=>resizeComb(S.k-1),'',S.k===3),btn('+ Добавить зубец',()=>resizeComb(S.k+1),'',S.k===10))
  if(id===6){
-  html+=btn('Редактировать вершины',()=>{resetUI();mode='move'})
+  html+=forward('Разделить на треугольники',()=>{S.proof=true;go(1)})+btn('Редактировать вершины',()=>{resetUI();mode='move'})
  }else{
   html+=btn(info?'Скрыть пояснение':id===0?'Обсудить ответ':id===3?'Показать закономерность':'Обсудить необходимость',()=>{info=!info;solo=false})
   if(info){
@@ -249,7 +286,7 @@ function research(){
  draw(x.g,solo?sight(p,x.g[sel]):result.tris,[],[],false)
  if(info&&id)witnesses()
  return row('Углов: '+p.length,'<b>Охранников: '+x.g.length+'</b>')+
- status(result.full?'✓ Весь зал под наблюдением':'◐ Остались слепые зоны',result.full)+
+ status(result.full?'✓ Весь зал под наблюдением<br>'+verdict(x.g):'◐ Остались слепые зоны',result.full)+
  row(btn('↶ Отменить',()=>{redo.push(x.g);x.g=undo.pop();sel=-1;solo=false},'',!undo.length),btn('↷ Повторить',()=>{undo.push(x.g);x.g=redo.pop();sel=-1;solo=false},'',!redo.length))+
  row(btn('Удалить',()=>edit(x.g.filter((_,i)=>i!==sel)),'',sel<0),btn('Убрать всех',()=>edit([]),'',!x.g.length))+
  btn(solo?'Показать всех':'Обзор выбранного',()=>{solo=!solo;info=false},solo?'blue':'',sel<0)+
@@ -275,9 +312,11 @@ function proofPanel(){
  let counts=[1,2,3].map(k=>x.c.filter(v=>v===k).length),rare=counts.indexOf(Math.min(...counts))+1
  if(stage===1){
   ok=ready
-  html='На какие простые части можно разделить зал, чтобы из угла была видна вся часть? Выберите две вершины.'+
+  html='<h2>Диагонали</h2>Нажмите на две вершины, чтобы соединить их. Можно показывать диагонали по одной или сразу всё разбиение.'+
    status(ready?'9 диагоналей · 10 треугольников':'Диагоналей: '+x.d.length+' из 9',ready)+
-   btn('Убрать диагональ',()=>{start=-1;x.d.pop();x.pick=0},'',!x.d.length)+btn('Разбить на треугольники',()=>{start=-1;x.d=auto(p,false,x.d)})
+   forward('Следующая диагональ',()=>{notice='';start=-1;x.d.push(auto(p,false,x.d)[x.d.length])},ready)+
+   btn('Разбить на треугольники',()=>{notice='';start=-1;x.d=auto(p,false,x.d)},'',ready)+
+   row(btn('Убрать диагональ',()=>{notice='';start=-1;x.d.pop();x.pick=0},'',!x.d.length),btn('Очистить линии',()=>{notice='';start=-1;x.d=[];x.pick=0},'',!x.d.length))
  }else if(stage===2){
   if(chosen>=0)hi=order.filter(t=>t.includes(chosen))
   html='Обязательно ли ставить отдельного охранника в каждый треугольник? Нажмите на вершину.'+(hi.length?status('Видны все прилегающие треугольники ('+hi.length+'). Охранник может видеть и дальше.',true):'')
@@ -314,7 +353,7 @@ function proofPanel(){
   }
  }
  let result=coverage(p,g)
- if(g.length)html+=status('Охранников: '+g.length+(result.full?' · Весь зал под наблюдением':' · Остались слепые зоны'),result.full)
+ if(g.length)html+=status('Охранников: '+g.length+(result.full?' · Весь зал под наблюдением<br>'+verdict(g):' · Остались слепые зоны'),result.full)
  draw(g,result.tris,paint,hi,true)
  return '<small>РАЗБОР · '+stage+' / 5</small>'+html+row(btn('Назад',()=>stage===1?leave():go(stage-1)),stage<5?forward('Далее →',()=>go(stage+1),!ok):'')+btn('Вернуться к расстановке',leave)
 }
