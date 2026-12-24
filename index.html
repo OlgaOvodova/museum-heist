@@ -42,6 +42,7 @@ output{color:#184ba9}
 .swatch.current{border-color:#162f52;background:#eff5ff}
 .tally{font-weight:600;line-height:1.55}
 @media(max-width:650px){#top button{font-size:13px;padding:7px}#top b{max-width:100%;flex-basis:100%}}
+small.sharing{font-weight:400;color:#475c77;letter-spacing:normal}
 </style>
 <header><b><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#205be0"/><path d="M7 15L20 8L33 15ZM8 31H32M12 19V27M20 19V27M28 19V27" stroke="white" stroke-width="3" fill="white"/></svg>Ограбление музея</b><nav></nav><button id=settings >Для учителя</button></header>
 <main><section><div id=top></div><div id=tools></div><div id=field><svg id=map></svg></div><footer></footer></section><aside></aside></main>
@@ -271,11 +272,23 @@ function completeColors(base,manual){
  return null
 }
 
+function planCode(vertices){
+ if(problem(vertices))throw Error('Неверный план')
+ return vertices.flat().map(n=>n.toString(21)).join('')
+}
+function readPlan(code){
+ if(typeof code!=='string'||!/^[0-9a-k]{24}$/.test(code))return null
+ const v=code.match(/../g).map(pair=>[...pair].map(n=>parseInt(n,21)))
+ return problem(v)?null:v
+}
+
 ;
 
 
 const drawingLink=new URLSearchParams(location.search).get('draw')==='12'
-const $=s=>document.querySelector(s),key=drawingLink?'museum.drawing.v1':'museum.lesson.v2',palette=['white','#e64245','#2361dc','#ffce21'],names=['','Красный','Синий','Жёлтый']
+const sharedCode=drawingLink?null:new URLSearchParams(location.search).get('museum')
+const sharedPlan=readPlan(sharedCode)
+const $=s=>document.querySelector(s),key=drawingLink?'museum.drawing.v1':sharedCode!==null?'museum.shared.'+(sharedPlan?sharedCode:'invalid'):'museum.lesson.v2',palette=['white','#e64245','#2361dc','#ffce21'],names=['','Красный','Синий','Жёлтый']
 let proof=false,p,x,id,stage,sel=-1,solo=false,start=-1,frame=-1,notice='',drag,actions=[]
 function clear(){sel=start=-1;solo=false;frame=-1;notice='';drag=null}
 function btn(label,fn,cls='',off=false){return '<button class="'+cls+'" '+(off?'disabled':'')+' data-i="'+(actions.push(fn)-1)+'">'+label+'</button>'}
@@ -582,6 +595,15 @@ try{
  s.proof=s.proof===true&&(s.id!==6||s.closed);S=s
 }catch{}
 
+if(sharedCode!==null){
+ S.id=6;S.proof=false
+ if(!sharedPlan){
+  S.v=[];S.closed=false;S.data[6]=fresh()
+  notice='Ссылка повреждена. Попросите ученика скопировать её заново.'
+ }else if(!S.closed||planCode(S.v)!==sharedCode){
+  S.v=sharedPlan;S.closed=true;S.data[6]=fresh()
+ }
+}
 if(drawingLink){
  S.id=6;S.proof=false
  S.data[6]={...fresh(),g:S.closed?S.data[6].g:[]}
@@ -796,6 +818,17 @@ function upload(){
   render()
  };input.click()
 }
+async function sharePlan(){
+ const url=new URL(location.protocol==='file:'?'https://olgaovodova.github.io/museum-heist/':location.href)
+ url.search='';url.hash='';url.searchParams.set('museum',planCode(S.v))
+ try{
+  await navigator.clipboard.writeText(url.href)
+  notice='Ссылка скопирована. Отправьте её учителю в чат.'
+  render()
+ }catch{
+  prompt('Скопируйте ссылку и отправьте её учителю в чат',url.href)
+ }
+}
 let editing=false
 function render(){
  actions=[];options=[];id=S.id;proof=S.proof;x=S.data[id];example=id===6?null:scene(id,S);p=example?.p||S.v
@@ -805,10 +838,12 @@ function render(){
  }
  editing=id===6&&(!S.closed||mode==='move')
  if(!drawingLink)$('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave();$('aside').scrollTop=0},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
- $('#top').innerHTML='<b>'+titles[id]+((id===2||id===3)?' · '+teeth()+' зубц'+(teeth()<5?'а':'ов'):'')+'</b>'+''
+ $('#top').innerHTML='<b>'+(sharedPlan&&id===6?'Музей ученика':titles[id])+((id===2||id===3)?' · '+teeth()+' зубц'+(teeth()<5?'а':'ов'):'')+'</b>'+''
  $('#tools').innerHTML=drawingLink||editing||proof?'':tools.map((label,i)=>btn(label,()=>switchTool(i),i===tool?'blue':'')).join('')
  if(!drawingLink&&!editing)$('#top').innerHTML+=proof?btn('Вернуться к исследованию',leave):forward('Разбираем доказательство',()=>splitPlan(false))
  let panel=proof?proofPanel():'<p>'+(id===2&&S.sh>3?prompts[3]:prompts[id])+'</p>'+(editing?editor():research())
+ if(drawingLink&&S.closed)panel+=forward('Скопировать ссылку на музей',sharePlan)+'<small class="sharing">В ссылке только план, без охранников.</small>'
+ if(sharedCode!==null)panel+='<a href="'+location.pathname.replace(/"/g,'%22')+'">Вернуться к своей игре</a>'
  if(id===6&&!proof){
   teach('Импорт JSON',upload)
   if(S.closed)teach('↓ JSON',()=>download(new Blob([JSON.stringify({version:1,vertices:p})]),'json'))
