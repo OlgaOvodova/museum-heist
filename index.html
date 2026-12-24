@@ -282,6 +282,7 @@ function btn(label,fn,cls='',off=false){return '<button class="'+cls+'" '+(off?'
 document.addEventListener('click',e=>{let b=e.target.closest('[data-i]');if(b){actions[b.dataset.i]();render()}})
 let options=[],extraNote='',limitValue='100'
 function teach(label,fn){
+ if(drawingLink)return ""
  options.push(btn(label,()=>{$('dialog').close();fn();$('aside').scrollTop=0}))
  return ''
 }
@@ -559,7 +560,7 @@ function boardMove(a){
  drag.moved=true;boardDraw()
 }
 document.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||$('dialog').open)return
+ if(e.key!=='Escape'||$('dialog')?.open)return
  if(drag)Object.assign(x,drag.before)
  moving=-1;ghost=errorLine=drag=null;start=-1;unselect();render()
 })
@@ -581,6 +582,11 @@ try{
  s.proof=s.proof===true&&(s.id!==6||s.closed);S=s
 }catch{}
 
+if(drawingLink){
+ S.id=6;S.proof=false
+ S.data[6]={...fresh(),g:S.closed?S.data[6].g:[]}
+ $("#settings").remove();$("nav").remove();$("dialog").remove()
+}
 let mode='',info=false,historyV=[],future=[],ghost=null,errorLine=null,triangles=[],example,brush=1,choice=0,summary=false,editingColors=false
 if(!S.closed)historyV=S.v.map((_,i)=>S.v.slice(0,i))
 function resetUI(){extraNote='';clear();switchTool(0);info=summary=false;mode='';choice=0;brush=1;editingColors=false;errorLine=ghost=null}
@@ -588,7 +594,7 @@ function vertices(v,closed=false){
  S.v=v;S.closed=closed;S.data[6]=fresh();S.proof=false;resetUI()
 }
 function replacePlan(v,closed){
- if(p.length&&!confirm('Заменить план? Расстановка, диагонали и раскраска будут сброшены.'))return
+ if(p.length&&!confirm(drawingLink?'Очистить музей и убрать охранников?':'Заменить план? Расстановка, диагонали и раскраска будут сброшены.'))return
  vertices(v,closed);historyV=[];future=[]
 }
 function setPoint(a){
@@ -760,7 +766,7 @@ function grid(){
 function editor(){
  grid()
  let h='<b>Углов: '+p.length+' из 12</b>'
- if(S.closed)h+='Перетащите вершину на узел. При изменении плана сбросятся охранники, построения, диагонали и раскраска.'+forward('К охранникам',()=>resetUI())
+ if(S.closed)h+=(drawingLink?'Перетащите вершину на узел. При изменении плана охранники будут убраны.':'Перетащите вершину на узел. При изменении плана сбросятся охранники, построения, диагонали и раскраска.')+forward('К охранникам',()=>resetUI())
  else h+='<div class=row><label>X <input id=xx type=number min=0 max=20></label><label>Y <input id=yy type=number min=0 max=20></label></div>'+
  btn('Добавить вершину',()=>setPoint([xx.valueAsNumber,yy.valueAsNumber]),'',p.length===12)+
  row(btn('Отменить точку',()=>{future.push(p);vertices(historyV.pop())},'',!historyV.length),btn('Повторить',()=>{historyV.push(p);vertices(future.pop())},'',!future.length))+
@@ -798,18 +804,18 @@ function render(){
   p=example.p.map(flip);example.g=example.g.map(flip);example.w=example.w.map(flip)
  }
  editing=id===6&&(!S.closed||mode==='move')
- $('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave();$('aside').scrollTop=0},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
+ if(!drawingLink)$('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave();$('aside').scrollTop=0},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
  $('#top').innerHTML='<b>'+titles[id]+((id===2||id===3)?' · '+teeth()+' зубц'+(teeth()<5?'а':'ов'):'')+'</b>'+''
- $('#tools').innerHTML=editing||proof?'':tools.map((label,i)=>btn(label,()=>switchTool(i),i===tool?'blue':'')).join('')
- if(!editing)$('#top').innerHTML+=proof?btn('Вернуться к исследованию',leave):forward('Разбираем доказательство',()=>splitPlan(false))
+ $('#tools').innerHTML=drawingLink||editing||proof?'':tools.map((label,i)=>btn(label,()=>switchTool(i),i===tool?'blue':'')).join('')
+ if(!drawingLink&&!editing)$('#top').innerHTML+=proof?btn('Вернуться к исследованию',leave):forward('Разбираем доказательство',()=>splitPlan(false))
  let panel=proof?proofPanel():'<p>'+(id===2&&S.sh>3?prompts[3]:prompts[id])+'</p>'+(editing?editor():research())
  if(id===6&&!proof){
   teach('Импорт JSON',upload)
   if(S.closed)teach('↓ JSON',()=>download(new Blob([JSON.stringify({version:1,vertices:p})]),'json'))
  }
- if(id===6&&!editing&&!proof)$('#tools').innerHTML+=forward('Разбить на треугольники',()=>splitPlan(true))
+ if(!drawingLink&&id===6&&!editing&&!proof)$('#tools').innerHTML+=forward('Разбить на треугольники',()=>splitPlan(true))
  teach('↓ PNG',png)
- $('#teacherMenu').innerHTML=options.join('')
+ if(!drawingLink)$('#teacherMenu').innerHTML=options.join('')
  if(extraNote)panel=status(extraNote,true)+btn('Скрыть',()=>extraNote='')+panel
  try{localStorage.setItem(key,JSON.stringify(S))}catch{notice='Сохранение в браузере недоступно'}
  $('aside').innerHTML=(notice?status(notice):'')+panel;more()
@@ -860,7 +866,7 @@ svg.onpointermove=e=>{
 svg.onlostpointercapture=()=>{
  if(moving>=0&&ghost&&dist(ghost[moving],p[moving])){
   notice=problem(ghost)
-  if(!notice){if(!x.g.length&&!x.d.length&&!x.b.marks.length&&!x.b.segments.length&&!x.b.lines.length||confirm('Изменить зал? Диагонали, раскраска, охранники и построения будут сброшены.')){vertices(ghost,true);mode='move'}}
+  if(!notice){if(!x.g.length&&!x.d.length&&!x.b.marks.length&&!x.b.segments.length&&!x.b.lines.length||confirm(drawingLink?'Изменить зал и убрать охранников?':'Изменить зал? Диагонали, раскраска, охранники и построения будут сброшены.')){vertices(ghost,true);mode='move'}}
   else errorLine=ghost
  }
  moving=-1;ghost=null
