@@ -25,10 +25,18 @@ aside article{padding:9px}
 #map polygon{animation:none}
 @media(min-width:951px){main{grid-template-columns:minmax(0,1fr) 350px;gap:14px}aside{max-height:calc(100dvh - 106px)}}
 @media(max-width:950px){#tools{padding:0 5px 5px;gap:3px}#tools button{font-size:13px;padding:6px 4px}section:has(#tools:not(:empty)){height:69dvh;min-height:450px}}
+#settings{font-size:15px;padding:10px 14px;background:#edf3ff;color:#184ba9}
+dialog{width:min(390px,94vw);padding:20px;color:#172d4a}
+dialog::backdrop{background:#10274360}
+#teacherMenu{display:grid;gap:8px;margin:15px 0}
+#reset{color:#94303b;font-size:13px}
+#limit{width:100%;margin-top:5px}
+output{color:#184ba9}
+@media(max-width:600px){header b{font-size:15px;gap:5px}header b svg{width:29px}#settings{padding:7px;font-size:13px}}
 </style>
-<header><b><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#205be0"/><path d="M7 15L20 8L33 15ZM8 31H32M12 19V27M20 19V27M28 19V27" stroke="white" stroke-width="3" fill="white"/></svg>Ограбление музея</b><nav></nav><button id=settings aria-label="Настройки">⚙</button></header>
+<header><b><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#205be0"/><path d="M7 15L20 8L33 15ZM8 31H32M12 19V27M20 19V27M28 19V27" stroke="white" stroke-width="3" fill="white"/></svg>Ограбление музея</b><nav></nav><button id=settings >Для учителя</button></header>
 <main><section><div id=top></div><div id=tools></div><div id=field><svg id=map></svg></div><footer></footer></section><aside></aside></main>
-<dialog><h2>Настройки</h2><button id=discuss hidden>Перейти к разбору</button><button id=reset>Сбросить весь прогресс</button><button onclick="this.parentNode.close()">Закрыть</button></dialog>
+<dialog><h2>Для учителя</h2><div id=teacherMenu></div><button id=reset>Сбросить весь прогресс</button><button onclick="this.parentNode.close()">Закрыть</button></dialog>
 <script type=module>const eps=1e-9, sub=([x,y],[a,b])=>[x-a,y-b], cross=([x,y],[a,b])=>x*b-y*a,
  orient=(a,b,c)=>cross(sub(b,a),sub(c,a)), dist=(a,b)=>Math.hypot(...sub(a,b)),
  mix=(a,b,t)=>a.map((v,i)=>v+t*(b[i]-v)), edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]),
@@ -251,13 +259,19 @@ let proof=false,p,x,id,stage,sel=-1,solo=false,start=-1,frame=0,notice='',drag,a
 function clear(){sel=start=-1;solo=false;frame=0;notice='';drag=null}
 function btn(label,fn,cls='',off=false){return '<button class="'+cls+'" '+(off?'disabled':'')+' data-i="'+(actions.push(fn)-1)+'">'+label+'</button>'}
 document.addEventListener('click',e=>{let b=e.target.closest('[data-i]');if(b){actions[b.dataset.i]();render()}})
-settings.onclick=()=>{
- $('#discuss').hidden=id!==6||!S.closed||proof||editing
- $('dialog').showModal()
+let options=[],extraNote='',limitValue='100'
+function teach(label,fn){
+ options.push(btn(label,()=>{$('dialog').close();fn();$('aside').scrollTop=0}))
+ return ''
 }
-$('#discuss').onclick=()=>{
- $('dialog').close()
- resetUI();S.proof=true;render()
+settings.onclick=()=>$('dialog').showModal()
+function scene(i,state){
+ return i===2?lesson(3,state.sh):lesson(i,state.k)
+}
+function teeth(){return id===2?S.sh:S.k}
+function splitPlan(all){
+ S.proof=true;go(1)
+ if(all)x.d=auto(p,false,x.d)
 }
 reset.onclick=()=>{if(confirm('Удалить все позиции, свой музей и построения?')){localStorage.removeItem(key);location.reload()}}
 const row=(a,b)=>'<div class=row>'+a+b+'</div>',status=(s,ok)=>'<article class="'+(ok?'ok':'')+'">'+s+'</article>'
@@ -377,7 +391,7 @@ function boardDraw(){
    if(gap>1e-12&&gap<1e-7)uncertain=true
   }
   if(!regions.length)legend='Добавьте точку или включите её область.'
-  if(regions.length>1)legend+=common?'Тёмным отмечены общие места, включая касания.':uncertain?'Области слишком близки для надёжного вывода.':btn(reason?'Скрыть вывод':'Объяснить наблюдение',()=>reason=!reason)+(reason?'Один охранник не может видеть две отмеченные точки. Поэтому для '+regions.length+' таких точек нужны хотя бы '+regions.length+' охранников.':'')
+  if(regions.length>1)legend+=common?'Тёмным отмечены общие места, включая касания.':uncertain?'Области слишком близки для надёжного вывода.':teach(reason?'Скрыть вывод':'Объяснить наблюдение',()=>reason=!reason)+(reason?'Один охранник не может видеть две отмеченные точки. Поэтому для '+regions.length+' таких точек нужны хотя бы '+regions.length+' охранников.':'')
   extra+='<g opacity=".74">'+over+'</g>'
  }
  if(visible){
@@ -425,13 +439,14 @@ function boardPanel(){
  let {full,legend}=boardDraw()
  let html=row('Углов: '+p.length,'<b>Охранников: '+x.g.length+'</b>')+
  status(full?'✓ Весь зал под наблюдением':'◐ Остались слепые зоны',full)
- if(full)html+=btn(reveal?'Скрыть минимум':'Проверить минимум',()=>reveal=!reveal)+(reveal?verdict(x.g):'')
- if(id===6&&!full&&x.g.length>=4)html+='Пока не нашли расстановку. Это ещё не доказывает, что четырёх недостаточно.'
+ if(full)html+=teach(reveal?'Скрыть минимум':'Проверить минимум',()=>reveal=!reveal)+(reveal?verdict(x.g):'')
+ if(id===6&&!full&&x.g.length>=4)html+=teach('Обсудить попытку',()=>extraNote='Пока не нашли расстановку. Это ещё не доказывает, что четырёх недостаточно.')
  html+=selectControls()+row(btn('↶ Отменить',()=>back(0),'',!past.length),btn('↷ Повторить',()=>back(1),'',!next.length))
- html+=btn('Что видят охранники',()=>layers(false),!b.areas||b.hidden?'active':'')+btn('Откуда видны отмеченные точки',()=>layers(true),b.areas&&!b.hidden?'active':'')+legend
- html+=row(btn(b.hidden?'Вернуть построения':'Скрыть построения',()=>{saveAction();unselect();b.hidden=!b.hidden}),btn('Очистить построения',()=>{saveAction();unselect();x.b=emptyBoard()}))
+ if(b.marks.length)html+=btn('Что видят охранники',()=>layers(false),!b.areas||b.hidden?'active':'')+btn('Откуда видны отмеченные точки',()=>layers(true),b.areas&&!b.hidden?'active':'')
+ html+=legend
+ if(b.marks.length||b.lines.length||b.segments.length)html+=row(btn(b.hidden?'Вернуть построения':'Скрыть построения',()=>{saveAction();unselect();b.hidden=!b.hidden}),btn('Очистить построения',()=>{saveAction();unselect();x.b=emptyBoard()}))
  if(b.lines.length&&!b.hidden)html+='<div class=row>'+b.lines.map((l,i)=>btn((l.hide?'○ ':'')+'Прямая '+(i+1),()=>choose('lines',i))).join('')+'</div>'
- html+=btn('Убрать всех',()=>{saveAction();unselect();x.g=[]},'',!x.g.length)
+ if(x.g.length)html+=btn('Убрать всех',()=>{saveAction();unselect();x.g=[]},'',!x.g.length)
  return html
 }
 
@@ -511,13 +526,14 @@ document.addEventListener('keydown',e=>{
 
 
 const fresh=()=>({b:emptyBoard(),g:[],d:[],c:Array(12).fill(0),pick:0,step:1})
-let S={version:3,id:0,k:4,v:[],closed:false,data:titles.map(fresh),proof:false}
+let S={version:3,id:0,k:4,sh:3,v:[],closed:false,data:titles.map(fresh),proof:false}
 try{
  let s=JSON.parse(localStorage.getItem(key))
+ if(!Number.isInteger(s.sh)||s.sh<3||s.sh>10)s.sh=3
  if(s.version!==3){s.data[5]=fresh();s.version=3;s.data[6].step=1}
  if(!Number.isInteger(s.id)||!titles[s.id]||!Number.isInteger(s.k)||s.k<3||s.k>10||typeof s.closed!=='boolean'||problem(s.v,s.closed)||!Array.isArray(s.data)||s.data.length!==7)throw 0
  s.data.forEach((a,i)=>{
-  let b=i===6?s.v:lesson(i,s.k).p;if(i===5)b=b.map(([u,v])=>[u,2-v])
+  let b=i===6?s.v:scene(i,s).p;if(i===5)b=b.map(([u,v])=>[u,2-v])
   if(!validBoard(a.b,b)||typeof a.b.hidden!=='boolean'||typeof a.b.areas!=='boolean')a.b=emptyBoard()
   if(!Array.isArray(a.g)||!a.g.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inside(b,q))||!Array.isArray(a.d)||!a.d.every((e,j)=>Array.isArray(e)&&e.length===2&&legal(b,a.d.slice(0,j),e))||!Array.isArray(a.c)||a.c.length!==12||![...a.c,a.pick].every(v=>[0,1,2,3].includes(v))||![1,2,3,4,5,6,7].includes(a.step))throw 0
  })
@@ -526,7 +542,7 @@ try{
 
 let mode='',info=false,historyV=[],future=[],ghost=null,errorLine=null,chosen=-1,triangles=[],example,deep=false
 if(!S.closed)historyV=S.v.map((_,i)=>S.v.slice(0,i))
-function resetUI(){clear();switchTool(0);info=deep=false;mode='';chosen=-1;errorLine=ghost=null}
+function resetUI(){extraNote='';clear();switchTool(0);info=deep=false;mode='';chosen=-1;errorLine=ghost=null}
 function vertices(v,closed=false){
  S.v=v;S.closed=closed;S.data[6]=fresh();S.proof=false;resetUI()
 }
@@ -539,7 +555,27 @@ function setPoint(a){
  if(notice){errorLine=a.every(Number.isFinite)?v:null;render();return}
  historyV.push(p);future=[];vertices(v);render()
 }
-function resizeComb(n){S.k=n;S.data[3]=fresh();resetUI();notice='Число зубцов изменилось. Расстановка сброшена вместе с построениями.'}
+function resizeComb(n){
+ const keepInfo=info
+ if(id===2)S.sh=n
+ else S.k=n
+ S.data[id]=fresh();resetUI();info=keepInfo
+ notice='Число зубцов изменилось. Расстановка сброшена вместе с построениями.'
+}
+function growth(){
+ const k=teeth()
+ return status('Зубцов: '+k+' · Минимум: '+k+'<br>Каждый новый зубец требует ещё одного охранника. Из глубины разных зубцов области видимости не пересекаются. По одному охраннику у каждого входа достаточно.',true)+
+ '<label>Назовите любое число охранников <input id="limit" inputmode="numeric" value="'+limitValue+'" maxlength="100"></label><output id="more"></output>'
+}
+function more(){
+ let field=$('#limit')
+ if(!field)return
+ let valid=/^[0-9]{1,100}$/.test(field.value)
+ if(valid)limitValue=field.value
+ $('#more').textContent=valid?'Построим музей с числом зубцов на один больше — '+(BigInt(field.value)+1n)+'. Тогда и охранников нужно '+(BigInt(field.value)+1n)+'. Так можно продолжать без конца.':'Введите целое неотрицательное число.'
+}
+document.addEventListener('input',e=>{if(e.target.id==='limit')more()})
+
 const forward=(label,f,off=false)=>btn(label,f,'blue',off)
 function verdict(g){
  const bound=example?example.g.length:lowerBound(p)
@@ -550,18 +586,27 @@ function verdict(g){
 }
 function research(){
  let html=''
- if(id===3)html+=row(btn('− Убрать зубец',()=>resizeComb(S.k-1),'',S.k===3),btn('+ Добавить зубец',()=>resizeComb(S.k+1),'',S.k===10))
- if(id===6)html+=forward('Разделить на треугольники',()=>{S.proof=true;go(1)})+btn('Редактировать вершины',()=>{resetUI();mode='move'})
+ if(id===2||id===3){
+  let k=teeth()
+  html+=row(btn('− Убрать зубец',()=>resizeComb(k-1),'',k===3),btn('+ Добавить зубец',()=>resizeComb(k+1),'',k===10))
+  if(info)html+=growth()
+  if(k===10&&!info)html+='На плане помещается 10 зубцов. Что будет, если продолжить?'
+ }
+ if(id===6){
+  html+=btn('Редактировать вершины',()=>{resetUI();mode='move'})
+  teach('Продолжить разбор',()=>{resetUI();S.proof=true})
+ }
  html+=boardPanel()
  if(example){
-  html+=btn('Показать контрольные точки',()=>preset(false))+btn('Показать области для точек',()=>preset(true))+
-  btn('Показать пример расстановки',()=>{saveAction();unselect();x.g=structuredClone(example.g);x.b.areas=false})+
-  btn(info?'Скрыть объяснение':'Показать объяснение',()=>info=!info)
-  if(info)html+=status([
+  teach('Показать контрольные точки',()=>preset(false))
+  teach('Показать области для точек',()=>preset(true))
+  teach('Показать пример расстановки',()=>{saveAction();unselect();x.g=structuredClone(example.g);x.b.areas=false})
+  const comb=id===2||id===3
+  teach(info?'Скрыть объяснение':comb?'Показать закономерность':'Показать объяснение',()=>info=!info)
+  if(info&&!comb)html+=status([
    'В выпуклом зале весь отрезок между любыми двумя точками лежит в зале. Поэтому достаточно одного охранника.',
    'Из глубины каждого крыла луч должен пройти через его вход. Области не пересекаются. Двое у входов видят оба крыла и коридор.',
-   'У трёх дальних точек нет попарных пересечений областей видимости. Три охранника у входов видят свои зубцы и общий коридор.',
-   'Для K зубцов нужны K охранников. Области дальних точек разделены, а по одному у каждого входа достаточно. Здесь до десяти зубцов, но продолжать можно сколько угодно. Общего конечного числа нет.',
+   null,null,
    'Продолжения боковых стен ограничивают три непересекающиеся области. Нужно хотя бы три охранника. По одному у основания каждой ниши достаточно.',
    'Продлите стороны зубцов. Между соседними треугольниками остаётся зазор 0,5. Нужны четыре охранника. С оснований они видят свои зубцы и общую трапецию. При тех же 12 углах в прошлом зале хватило трёх.'
   ][id],true)
@@ -589,32 +634,32 @@ function proofPanel(){
    row(btn('Убрать диагональ',()=>{notice='';start=-1;x.d.pop();x.pick=0},'',!x.d.length),btn('Очистить линии',()=>{notice='';start=-1;x.d=[];x.pick=0},'',!x.d.length))
  }else if(stage===2){
   if(chosen>=0)hi=order.filter(t=>t.includes(chosen))
-  html='Обязательно ли ставить отдельного охранника в каждый треугольник? Нажмите на вершину.'+(hi.length?status('Видны все прилегающие треугольники ('+hi.length+'). Охранник может видеть и дальше.',true):'')
+  html='Обязательно ли ставить отдельного охранника в каждый треугольник? Нажмите на вершину.'+(hi.length?teach('Показать объяснение',()=>extraNote='Видны все прилегающие треугольники ('+hi.length+'). Охранник может видеть и дальше.'):'')
   start=chosen
  }else if(stage===3){
   paint=x.c;hi=bad;ok=valid
   html='Раскрасьте вершины тремя цветами так, чтобы в каждом треугольнике были все три цвета. Нажатие меняет цвет.'+
   status(valid?'Все треугольники раскрашены верно':bad.length?'Повтор цвета в выделенных треугольниках':'Осталось вершин: '+x.c.filter(v=>!v).length,valid)+
-  btn('Показать раскраску',()=>{x.c=colors;x.pick=0})+btn('Очистить цвета',()=>{x.c.fill(0);x.pick=0})
+  teach('Показать раскраску',()=>{x.c=colors;x.pick=0})+btn('Очистить цвета',()=>{x.c.fill(0);x.pick=0})
  }else{
   paint=x.c
   if(stage===4){
    html='Какой цвет выгоднее выбрать для охранников?'+counts.map((n,i)=>btn(names[i+1]+' · '+n,()=>{x.pick=i+1;frame=0},'color'+(i+1)+(x.pick===i+1?' active':''))).join('')
    ok=!!x.pick&&counts[x.pick-1]===counts[rare-1]
-   if(x.pick&&!ok)html+='Есть цвет с меньшим числом вершин.'
+   if(x.pick&&!ok)teach('Подсказка по цвету',()=>extraNote='Есть цвет с меньшим числом вершин.')
   }else if(stage===5){
    hi=[order[frame]]
-   html='В каждом треугольнике есть вершина выбранного цвета. Её охранник видит весь треугольник. Вместе они охраняют весь музей.'+
+   html='Нажмите на треугольник. Кто его охраняет?'+teach('Показать объяснение',()=>extraNote='В каждом треугольнике есть вершина выбранного цвета. Её охранник видит весь треугольник. Вместе они охраняют весь музей.')+
     btn('Другой треугольник · '+(frame+1)+'/10',()=>frame=(frame+1)%10)
   }else if(stage===6){
    html='Всего 12 вершин и три цвета. Могло ли каждого цвета оказаться хотя бы пять?'+
-    (info?'Тогда вершин было бы хотя бы 15. Значит, какого-то цвета не больше четырёх. На эти вершины и ставим охранников.':forward('Раскрыть ответ',()=>info=true))
+    (info?'Тогда вершин было бы хотя бы 15. Значит, какого-то цвета не больше четырёх. На эти вершины и ставим охранников.':teach('Раскрыть ответ',()=>info=true))
   }else{
-   html='Любой простой многоугольный музей с 12 углами, без дыр и внутренних перегородок, можно охранять четырьмя или меньшим числом охранников.'+
+   html='Какой вывод можно сделать для любого зала с 12 углами?'+teach('Показать вывод',()=>extraNote='Любой простой многоугольный музей с 12 углами, без дыр и внутренних перегородок, можно охранять четырьмя или меньшим числом охранников.')+
     status('На вашем плане охранников: '+counts[x.pick-1],true)+
-    '<details><summary>Гарантия и минимум</summary>Четырёх хватит для любой формы. Конкретному музею может хватить меньше. В музее № 6 трёх недостаточно.</details>'+
-    btn(deep?'Закрыть обход':'Почему трёх цветов хватит?',()=>{deep=!deep;frame=0})+
-    '<details><summary>Общая формула</summary>Для N углов достаточно ⌊N/3⌋ охранников. Разделите N на три и отбросьте дробную часть. Это гарантия для любой формы, а не точный минимум для каждого музея.</details>'
+    teach('Гарантия и минимум',()=>extraNote='Четырёх хватит для любой формы. Конкретному музею может хватить меньше. В музее № 6 трёх недостаточно.')+
+    teach(deep?'Закрыть обход':'Почему трёх цветов хватит?',()=>{deep=!deep;frame=0})+
+    teach('Общая формула',()=>extraNote='Для N углов достаточно ⌊N/3⌋ охранников. Разделите N на три и отбросьте дробную часть. Это гарантия, а не точный минимум.')
     if(deep){
      paint=x.c.map((v,i)=>order.slice(0,frame+1).flat().includes(i)?v:0);hi=[order[frame]]
      html+='Известный факт — любой простой многоугольник допускает триангуляцию. Соседство по сторонам связно. Каждая диагональ разделяет зал без дыр надвое, обхода нет. Получается дерево без циклов.'+
@@ -680,19 +725,27 @@ function upload(){
 }
 let editing=false
 function render(){
- actions=[];id=S.id;proof=S.proof;x=S.data[id];example=id===6?null:lesson(id,S.k);p=example?.p||S.v
+ actions=[];options=[];id=S.id;proof=S.proof;x=S.data[id];example=id===6?null:scene(id,S);p=example?.p||S.v
  if(id===5){
   const flip=([u,v])=>[u,2-v]
   p=example.p.map(flip);example.g=example.g.map(flip);example.w=example.w.map(flip)
  }
  editing=id===6&&(!S.closed||mode==='move')
  $('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave();$('aside').scrollTop=0},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
- $('#top').innerHTML='<b>'+titles[id]+(id===3?' · '+S.k:'')+'</b>'+btn('↓ PNG',png)
+ $('#top').innerHTML='<b>'+titles[id]+((id===2||id===3)?' · '+teeth()+' зубц'+(teeth()<5?'а':'ов'):'')+'</b>'+''
  $('#tools').innerHTML=editing||proof?'':tools.map((label,i)=>btn(label,()=>switchTool(i),i===tool?'blue':'')).join('')
- let panel=proof?proofPanel():'<p>'+(prompts[id])+'</p>'+(editing?editor():research())
- if(id===6&&!proof)panel+=row(btn('Импорт JSON',upload),btn('↓ JSON',()=>download(new Blob([JSON.stringify({version:1,vertices:p})]),'json'),'',!S.closed))
+ if(id===6&&!editing&&!proof)$('#tools').innerHTML+=btn('Диагонали',()=>splitPlan(false))+forward('Разбить на треугольники',()=>splitPlan(true))
+ let panel=proof?proofPanel():'<p>'+(id===2&&S.sh>3?prompts[3]:prompts[id])+'</p>'+(editing?editor():research())
+ if(id===6&&!proof){
+  teach('Импорт JSON',upload)
+  if(S.closed)teach('↓ JSON',()=>download(new Blob([JSON.stringify({version:1,vertices:p})]),'json'))
+ }
+ if(id===6&&proof&&stage===7)panel+=btn('Разбить на треугольники',()=>splitPlan(true))
+ teach('↓ PNG',png)
+ $('#teacherMenu').innerHTML=options.join('')
+ if(extraNote)panel=status(extraNote,true)+btn('Скрыть',()=>extraNote='')+panel
  try{localStorage.setItem(key,JSON.stringify(S))}catch{notice='Сохранение в браузере недоступно'}
- $('aside').innerHTML=(notice?status(notice):'')+panel
+ $('aside').innerHTML=(notice?status(notice):'')+panel;more()
  $('footer').textContent=proof?'Диагонали — воображаемые линии, не стены.':editing?'X растёт вправо, Y вниз. Начало в левом верхнем углу.':solo?'Показан обзор одного охранника. Статус учитывает всех.':first?'Выберите второй конец отрезка · Esc — отменить':['Нажмите в зале или перетащите охранника.','Отметьте место на плане. Точка не освещает зал.','Выберите два конца отрезка.','Нажмите на стену, чтобы продолжить её.','Выберите объект на плане.'][tool]
 }
 const round=q=>q.map(Math.round)
@@ -716,7 +769,7 @@ svg.onpointerdown=e=>{
      else if(start!==i)notice='Диагональ должна идти внутри без пересечений и касаний других вершин.'
      start=-1
     }
-   }else if(stage===2)chosen=i
+   }else if(stage===2){chosen=i;extraNote=""}
    else if(stage===3){x.c[i]=(x.c[i]+1)%4;x.pick=0}
   }
   render();return
