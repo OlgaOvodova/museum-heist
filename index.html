@@ -15,9 +15,19 @@ aside .active{border:2px solid currentColor}
 @keyframes appear{from{opacity:.8}to{opacity:1}}
 @media(max-width:950px){nav{gap:2px}nav button{min-width:0}aside{max-height:none}#top{font-size:15px}#top b{max-width:70%}#top button{min-width:65px}header{padding:6px 3%}section{height:60dvh}}
 
+#tools{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
+#tools:empty{display:none}
+#tools button{flex:auto;padding:9px}
+aside{gap:7px;padding:14px}
+aside button{padding:7px 5px}
+aside .active{color:#174bb7;background:#eff5ff}
+aside article{padding:9px}
+#map polygon{animation:none}
+@media(min-width:951px){main{grid-template-columns:minmax(0,1fr) 350px;gap:14px}aside{max-height:calc(100dvh - 106px)}}
+@media(max-width:950px){#tools{padding:0 5px 5px;gap:3px}#tools button{font-size:13px;padding:6px 4px}section:has(#tools:not(:empty)){height:69dvh;min-height:450px}}
 </style>
 <header><b><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#205be0"/><path d="M7 15L20 8L33 15ZM8 31H32M12 19V27M20 19V27M28 19V27" stroke="white" stroke-width="3" fill="white"/></svg>Ограбление музея</b><nav></nav><button id=settings aria-label="Настройки">⚙</button></header>
-<main><section><div id=top></div><div id=field><svg id=map></svg></div><footer></footer></section><aside></aside></main>
+<main><section><div id=top></div><div id=tools></div><div id=field><svg id=map></svg></div><footer></footer></section><aside></aside></main>
 <dialog><h2>Настройки</h2><button id=discuss hidden>Перейти к разбору</button><button id=reset>Сбросить весь прогресс</button><button onclick="this.parentNode.close()">Закрыть</button></dialog>
 <script type=module>const eps=1e-9, sub=([x,y],[a,b])=>[x-a,y-b], cross=([x,y],[a,b])=>x*b-y*a,
  orient=(a,b,c)=>cross(sub(b,a),sub(c,a)), dist=(a,b)=>Math.hypot(...sub(a,b)),
@@ -97,12 +107,59 @@ function coverage(p,guards){
 
 
 
+// Split at proper crossings and wall endpoints (including collinear overlap).
+function pieces(p,a,b){
+ if(dist(a,b)<eps)return []
+ let list=[a,b,...p.filter(q=>on(q,a,b))]
+ for(let e of edges(p)){let q=hit([a,b],e);if(q)list.push(q)}
+ list.sort((u,v)=>dist(a,u)-dist(a,v))
+ return list.slice(1).flatMap((q,i)=>dist(q,list[i])<eps?[]:[[list[i],q,inside(p,mix(q,list[i],.5))]])
+}
+function region(p,q){
+ let fan=sight(p,q),rays=[]
+ // Only a direction through a vertex can have an isolated visible tail.
+ for(let v of p){
+  if(dist(v,q)<eps)continue
+  let far=mix(q,v,80/dist(q,v))
+  for(let [a,b,ok] of pieces(p,q,far)){
+   if(!ok)break
+   if(!fan.some(t=>inside(t,mix(a,b,.5))))rays.push([a,b])
+  }
+ }
+ return [...fan,...rays]
+}
+function contacts(A,B){
+ let out=[],uncertain=false
+ for(let u of A)for(let v of B){
+  if([0,1].some(i=>Math.max(...u.map(q=>q[i]))+1e-7<Math.min(...v.map(q=>q[i]))||Math.max(...v.map(q=>q[i]))+1e-7<Math.min(...u.map(q=>q[i]))))continue
+  let pts=[]
+  for(let [s,t] of [[u,v],[v,u]])for(let q of s){
+   if(inside(t,q))pts.push(q)
+   else if(edges(t).some(e=>dist(q,project(q,...e))<1e-7))uncertain=true
+  }
+  for(let a of edges(u))for(let b of edges(v)){let q=hit(a,b);if(q)pts.push(q)}
+  pts=pts.filter((a,i)=>!pts.slice(0,i).some(b=>dist(a,b)<eps))
+  if(!pts.length)continue
+  pts.sort(([a,b],[c,d])=>a-c||b-d)
+  function chain(ps){
+   let h=[]
+   for(let q of ps){
+    while(h.length>1&&orient(h.at(-2),h.at(-1),q)<=0)h.pop()
+    h.push(q)
+   }
+   return h.slice(0,-1)
+  }
+  out.push(pts.length<3?pts:chain(pts).concat(chain(pts.reverse())))
+ }
+ return {out,uncertain:!out.length&&uncertain}
+}
+
 ;
 
 function lesson(i,k=3){
- if(i===0)return {p:[[0,3],[3,0],[9,1],[12,3],[11,6],[7,8],[2,7],[0,5]],g:[[5,4]],w:[]}
+ if(i===0)return {p:[[0,3],[3,0],[9,1],[12,3],[11,6],[7,8],[2,7],[0,5]],g:[[5,4]],w:[[3,0]]}
  if(i===4)return {p:[[0,0],[2,6],[10,6],[11,0],[12,6],[13,6],[14,7],[13,8],[7,8],[6,14],[5,8],[0,8]],g:[[1,6],[6,8],[11,6]],w:[[0,0],[6,14],[11,0]]}
- if(i===5)return {p:[[0,0],[15,0],[15,8],[13,2],[11,2],[10,8],[9,2],[6,2],[5,8],[4,2],[2,2],[0,8]],g:[[1,2],[5,2],[10,2],[14,2]],w:[[0,8],[5,8],[10,8],[15,8]]}
+ if(i===5)return {p:[[0,0],[1,2],[1.5,1],[3,1],[3.5,2],[4,1],[5.5,1],[6,2],[6.5,1],[8,1],[8.5,2],[9.5,0]],g:[[1,1],[3.5,1],[6,1],[8.5,1]],w:[[1,2],[3.5,2],[6,2],[8.5,2]]}
  let n=i===1?2:i===2?3:k,L=Array.from({length:n},(_,j)=>4*j)
  let p=[[0,0],[4*n-2,0],...L.slice().reverse().flatMap(a=>[[a+2,8],[a,8],...(a?[[a,2],[a-2,2]]:[])])]
  if(p.length!==4*n)throw Error('4K')
@@ -185,12 +242,13 @@ function lowerBound(p){
  return best
 }
 
+
 ;
 
 
 const $=s=>document.querySelector(s),key='museum.lesson.v2',palette=['white','#e54869','#7444ce','#099568'],names=['','Розовый','Фиолетовый','Зелёный']
-let proof=false,p,x,id,stage,sel=-1,solo=false,start=-1,frame=0,notice='',undo=[],redo=[],drag,actions=[]
-function clear(){sel=start=-1;solo=false;frame=0;notice='';undo=[];redo=[];drag=null}
+let proof=false,p,x,id,stage,sel=-1,solo=false,start=-1,frame=0,notice='',drag,actions=[]
+function clear(){sel=start=-1;solo=false;frame=0;notice='';drag=null}
 function btn(label,fn,cls='',off=false){return '<button class="'+cls+'" '+(off?'disabled':'')+' data-i="'+(actions.push(fn)-1)+'">'+label+'</button>'}
 document.addEventListener('click',e=>{let b=e.target.closest('[data-i]');if(b){actions[b.dataset.i]();render()}})
 settings.onclick=()=>{
@@ -202,7 +260,6 @@ $('#discuss').onclick=()=>{
  resetUI();S.proof=true;render()
 }
 reset.onclick=()=>{if(confirm('Удалить все позиции, свой музей и построения?')){localStorage.removeItem(key);location.reload()}}
-function edit(g){undo.push(x.g);redo=[];x.g=g;sel=-1;solo=false}
 const row=(a,b)=>'<div class=row>'+a+b+'</div>',status=(s,ok)=>'<article class="'+(ok?'ok':'')+'">'+s+'</article>'
 const svg=$('#map')
 function draw(g,tris,c,hi,points){
@@ -224,6 +281,10 @@ function pos(e){
 }
 function nearest(q,list){return list.map((a,i)=>[i,dist(a,q)]).sort((a,b)=>a[1]-b[1])[0]||[-1,Infinity]}
 function snap(q,r){
+ if(tool===1||selected==="marks"){
+  let clean=q.map(v=>Math.round(v*2)/2)
+  if(dist(clean,q)<1e-6&&inside(p,clean))q=clean
+ }
  let [i,d]=nearest(q,p)
  if(d<Math.min(15*r,.42))return p[i]
  let list=edges(p).map(e=>project(q,...e)),[j,l]=nearest(q,list)
@@ -231,23 +292,241 @@ function snap(q,r){
 
 }
 // Keep storage slots stable across lesson revisions.
-const screens=[0,1,3,4,5,6]
-const titles=['Выпуклый зал','Два крыла',null,'Всё больше зубцов','Двенадцать углов — первый музей','Двенадцать углов — второй музей','Строим свой музей']
-const prompts=['Сколько охранников нужно? Где его можно поставить?','Почему одного не хватает?','Можно ли обойтись двумя? Как доказать, что нельзя?','Есть ли одно число охранников, которого хватит для любого музея?','Сколько охранников потребуется этому музею?','А здесь? Сравните с предыдущим залом.','Придумайте музей с 12 углами, для которого не хватит четырёх охранников.']
-const fresh=()=>({g:[],d:[],c:Array(12).fill(0),pick:0,step:1})
-let S={id:0,k:3,v:[],closed:false,data:titles.map(fresh),proof:false}
+const screens=[0,1,2,3,4,5,6]
+const titles=['Выпуклый зал','Буква П','Перевёрнутая Ш','Всё больше зубцов','Двенадцать углов — первый музей','Двенадцать углов — второй музей','Строим свой музей']
+const prompts=['Почему одного хватает из любого места?','Почему одного не хватает?','Можно ли обойтись двумя? Как доказать, что нельзя?','Есть ли одно число охранников, которого хватит для любого музея?','Сколько охранников потребуется этому музею?','А здесь? Сравните с предыдущим залом.','Постройте музей с 12 углами, для которого не хватит четырёх охранников.']
+
+
+const emptyBoard=()=>({marks:[],lines:[],segments:[],areas:false,hidden:false})
+const tools=['Охранник','Точка','Отрезок','Продолжить стену','Выбрать']
+const inks=['#cc2544','#007a5c','#6933cb','#b85400','#1771c4','#ac287c','#56680a','#00808d','#744025','#495268']
+const hues=['Красная','Зелёная','Фиолетовая','Оранжевая','Синяя','Розовая','Оливковая','Бирюзовая','Коричневая','Серая']
+const letters='АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ'
+const histories=new WeakMap()
+let tool=0,selected='',idx=-1,first=null,reveal=false,reason=false
+const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function validBoard(b,p){
+ const pt=q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inside(p,q)
+ return b&&Array.isArray(b.marks)&&b.marks.every(m=>pt(m.q)&&typeof m.name==='string'&&m.name.length<=10&&Number.isInteger(m.color)&&inks[m.color]&&typeof m.show==='boolean')&&
+ Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l.i)&&p[l.i]&&typeof l.hide==='boolean')&&
+ Array.isArray(b.segments)&&b.segments.every(s=>Array.isArray(s)&&s.length===2&&s.every(pt)&&dist(...s)>1e-9)
+}
+function historyFor(){
+ if(!histories.has(x))histories.set(x,[[],[]])
+ return histories.get(x)
+}
+function snapshot(){return structuredClone({g:x.g,b:x.b})}
+function unselect(){selected='';idx=sel=-1;solo=reveal=reason=false;first=null;notice=''}
+function saveAction(before=snapshot()){
+ let [past,next]=historyFor()
+ past.push(before);if(past.length>100)past.shift();next.length=0
+ reveal=reason=false;notice=''
+}
+function back(n){
+ let h=historyFor()
+ h[1-n].push(snapshot());Object.assign(x,h[n].pop());unselect()
+}
+function choose(k,i){unselect();selected=k;idx=i;if(k==='g')sel=i}
+function switchTool(i){
+ unselect();tool=i
+ if(i===1||i===2||i===3)x.b.hidden=false
+}
+function mark(q){
+ let marks=x.b.marks,n=0
+ while(marks.some(m=>m.name===(letters[n]||'Т'+(n+1))))n++
+ marks.push({q,name:letters[n]||'Т'+(n+1),color:marks.length%inks.length,show:true})
+}
+function preset(areas){
+ saveAction();unselect()
+ for(let q of example.w)if(!x.b.marks.some(m=>dist(m.q,q)<1e-9))mark(q)
+ x.b.hidden=false;x.b.areas=areas
+ if(areas)x.b.marks.forEach(m=>m.show=true)
+}
+function layers(yes){
+ saveAction();x.b.areas=yes;solo=false
+ if(yes){x.b.hidden=false;if(!x.b.marks.some(m=>m.show))x.b.marks.forEach(m=>m.show=true)}
+}
+function segmentPath(a,b){return 'M'+a+'L'+b}
+function boardDraw(){
+ let b=x.b,visible=!b.hidden,areas=visible&&b.areas
+ let result=drag?.moved?{tris:areas?[]:x.g.flatMap(q=>sight(p,q))}:coverage(p,x.g)
+ draw(x.g,areas?[]:solo&&x.g[sel]?sight(p,x.g[sel]):result.tris,[],[],false)
+ let r=1/svg.getScreenCTM().a,extra='',legend='',over='',common=false,uncertain=false
+ let block=(a,s)=>'<g transform="translate('+a+') scale('+r+')">'+s+'</g>'
+ let path=(a,c,color,w,dash='')=>'<path d="'+segmentPath(a,c)+'" stroke="'+color+'" stroke-width="'+w*r+'" stroke-dasharray="'+(dash||'none')+'" fill="none"/>'
+ let dot=(a,color,radius)=>block(a,'<circle r="'+radius+'" fill="'+color+'" stroke="white" stroke-width="2"/>')
+ let poly=(t,color)=>'<polygon points="'+t.join(' ')+'" fill="'+color+'" stroke="'+color+'" stroke-width="'+.6*r+'"/>'
+ if(areas){
+  svg.querySelector('polygon').setAttribute('fill','#f0f4fc')
+  let regions=[]
+  for(let m of b.marks.filter(m=>m.show)){
+   let ink=inks[m.color],R=region(p,m.q)
+   legend+='<div style="color:'+ink+'">'+hues[m.color]+' область — места, откуда видна точка '+escapeText(m.name)+'</div>'
+   extra+='<g opacity=".43">'+R.map(t=>t.length===2?path(...t,ink,4):poly(t,ink)).join('')+'</g>'
+   for(let other of regions){
+    let {out,uncertain:u}=contacts(R,other)
+    uncertain||=u;common||=!!out.length
+    for(let t of out)over+=t.length===1?dot(t[0],'#151835',5):t.length===2?path(...t,'#151835',4):poly(t,'#151835')
+   }
+   regions.push(R)
+  }
+  // Close but non-collinear sight lines through corners are numerically sensitive.
+  for(let m of b.marks.filter(m=>m.show))for(let i=0;i<p.length;i++)for(let j=0;j<i;j++){
+   let [u,v]=p[i], [a,c]=p[j]
+   let gap=Math.abs((u-a)*(m.q[1]-c)-(v-c)*(m.q[0]-a))/dist(p[i],p[j])
+   if(gap>1e-12&&gap<1e-7)uncertain=true
+  }
+  if(!regions.length)legend='Добавьте точку или включите её область.'
+  if(regions.length>1)legend+=common?'Тёмным отмечены общие места, включая касания.':uncertain?'Области слишком близки для надёжного вывода.':btn(reason?'Скрыть вывод':'Объяснить наблюдение',()=>reason=!reason)+(reason?'Один охранник не может видеть две отмеченные точки. Поэтому для '+regions.length+' таких точек нужны хотя бы '+regions.length+' охранников.':'')
+  extra+='<g opacity=".74">'+over+'</g>'
+ }
+ if(visible){
+  for(let [i,l] of b.lines.entries())if(!l.hide){
+   let [a,c]=edges(p)[l.i],k=120/dist(a,c)
+   extra+=path(mix(a,c,-k),mix(a,c,k),'#34245a',selected==='lines'&&idx===i?4:2,7*r+' '+4*r)
+  }
+  let blocked=false
+  for(let [i,[a,c]] of b.segments.entries()){
+   if(selected==='segments'&&idx===i)extra+=path(a,c,'#ffb015',8)
+   for(let [u,v,ok] of pieces(p,a,c)){
+    extra+=path(u,v,ok?'#194172':'#ea163a',ok?3:5)
+    if(!ok)blocked=true
+   }
+   extra+=dot(a,'#19395b',4)+dot(c,'#19395b',4)
+  }
+  if(b.segments.length)legend+=status(blocked?'Здесь взгляд проходит сквозь стену':'Отрезок взгляда внутри зала или на стене',!blocked)
+  extra+='<!--marks-->';let mid=svg.viewBox.baseVal
+  b.marks.forEach((m,i)=>{
+   let ink=inks[m.color],side=m.q[0]>mid.x+mid.width/2?-1:1
+   extra+=block(m.q,'<path d="M0 -10L10 0L0 10L-10 0Z" fill="'+ink+'" stroke="'+(selected==='marks'&&idx===i?'#ffbf00':'white')+'" stroke-width="3"/><text x="'+side*13+'" y="-9" text-anchor="'+(side===1?'start':'end')+'" font-family="Arial" font-size="18" font-weight="bold" stroke="white" stroke-width="4" paint-order="stroke" fill="'+ink+'">'+escapeText(m.name)+'</text>')
+  })
+ }
+ if(first)extra+=dot(first,'#ff9300',7)
+ let guards=svg.querySelector('g')
+ if(guards)guards.insertAdjacentHTML('beforebegin',extra.split('<!--marks-->')[0])
+ if(guards)svg.insertAdjacentHTML('beforeend',extra.split('<!--marks-->')[1]||'');else svg.insertAdjacentHTML('beforeend',extra)
+ return {legend,full:result.full}
+}
+function selectControls(){
+ if(!selected)return ''
+ let b=x.b,m=b.marks[idx],l=b.lines[idx]
+ let title={g:'Охранник',marks:'Точка',lines:'Прямая',segments:'Отрезок'}[selected]
+ let html=row('<b>'+title+' '+(selected==='marks'?escapeText(m.name):idx+1)+'</b>',btn('Удалить',()=>{saveAction();(selected==='g'?x.g:b[selected]).splice(idx,1);unselect()}))
+ if(selected==='marks'){
+  html+=row(btn('Подпись',()=>{let s=prompt('Подпись точки',m.name)?.trim().slice(0,10);if(s){saveAction();m.name=s}}),btn('Цвет',()=>{saveAction();m.color=(m.color+1)%inks.length}))
+  html+=btn(b.areas&&m.show?'Скрыть область точки':'Откуда видна эта точка?',()=>{saveAction();if(!b.areas)b.marks.forEach(a=>a.show=false);m.show=!b.areas||!m.show;b.areas=true;b.hidden=false})
+ }
+ if(selected==='g')html+=btn(solo?'Показать всех':'Обзор выбранного',()=>{b.areas=false;solo=!solo})
+ if(selected==='lines')html+=btn(l.hide?'Показать прямую':'Скрыть прямую',()=>{saveAction();l.hide=!l.hide})
+ return html
+}
+function boardPanel(){
+ const b=x.b,[past,next]=historyFor()
+ let {full,legend}=boardDraw()
+ let html=row('Углов: '+p.length,'<b>Охранников: '+x.g.length+'</b>')+
+ status(full?'✓ Весь зал под наблюдением':'◐ Остались слепые зоны',full)
+ if(full)html+=btn(reveal?'Скрыть минимум':'Проверить минимум',()=>reveal=!reveal)+(reveal?verdict(x.g):'')
+ if(id===6&&!full&&x.g.length>=4)html+='Пока не нашли расстановку. Это ещё не доказывает, что четырёх недостаточно.'
+ html+=selectControls()+row(btn('↶ Отменить',()=>back(0),'',!past.length),btn('↷ Повторить',()=>back(1),'',!next.length))
+ html+=btn('Что видят охранники',()=>layers(false),!b.areas||b.hidden?'active':'')+btn('Откуда видны отмеченные точки',()=>layers(true),b.areas&&!b.hidden?'active':'')+legend
+ html+=row(btn(b.hidden?'Вернуть построения':'Скрыть построения',()=>{saveAction();unselect();b.hidden=!b.hidden}),btn('Очистить построения',()=>{saveAction();unselect();x.b=emptyBoard()}))
+ if(b.lines.length&&!b.hidden)html+='<div class=row>'+b.lines.map((l,i)=>btn((l.hide?'○ ':'')+'Прямая '+(i+1),()=>choose('lines',i))).join('')+'</div>'
+ html+=btn('Убрать всех',()=>{saveAction();unselect();x.g=[]},'',!x.g.length)
+ return html
+}
+
+
+function boardDown(q,r,e){
+ let b=x.b,marks=b.hidden?[]:b.marks.map(m=>m.q)
+ let [i,d]=nearest(q,marks),[j,h]=nearest(q,x.g)
+ let [wall,wd]=nearest(q,edges(p).map(a=>project(q,...a)))
+ let a=snap(q,r)
+ let valid=inside(p,q)||wd<=3.5*r
+ function grab(type,n,end){
+  choose(type,n);drag={q,before:snapshot(),end};svg.setPointerCapture(e.pointerId)
+ }
+ if(tool===1||tool===0){
+  let isMark=tool===1,n=isMark?i:j
+  if((isMark?d:h)>Math.min((isMark?14:17)*r,.45)){
+   if(!valid)return
+   saveAction()
+   if(isMark){mark(a);n=b.marks.length-1;b.hidden=false}
+   else{x.g.push(a);n=x.g.length-1}
+  }
+  grab(isMark?'marks':'g',n)
+ }else if(tool===2){
+  if(Math.min(d,h)<16*r)a=d<h?marks[i]:x.g[j]
+  else if(!valid)return
+  b.hidden=false
+  if(!first)first=a
+  else if(dist(a,first)>1e-8){
+   saveAction();b.segments.push([first,a]);choose('segments',b.segments.length-1)
+  }else notice='Выберите другую точку'
+ }else if(tool===3){
+  if(wd>13*r)return
+  let k=b.lines.findIndex(l=>l.i===wall)
+  if(k<0){saveAction();k=b.lines.push({i:wall,hide:false})-1}
+  else if(b.lines[k].hide){saveAction();b.lines[k].hide=false}
+  b.hidden=false;choose('lines',k)
+ }else{
+  unselect()
+  if(d<12*r&&d<=h)grab('marks',i)
+  else if(h<18*r)grab('g',j)
+  else if(!b.hidden){
+   let [n,l]=nearest(q,b.segments.map(s=>project(q,...s)))
+   if(l<10*r){
+    let [end,gap]=nearest(q,b.segments[n])
+    if(gap<12*r)grab('segments',n,end)
+    else choose('segments',n)
+   }else{
+    let best=10*r
+    b.lines.forEach(({i,hide},k)=>{
+     let [u,v]=edges(p)[i],z=Math.abs((q[0]-u[0])*(v[1]-u[1])-(q[1]-u[1])*(v[0]-u[0]))/dist(u,v)
+     if(!hide&&z<best){best=z;choose('lines',k)}
+    })
+   }
+  }
+ }
+ render()
+}
+function boardMove(a){
+ let b=x.b
+ if(selected==='segments'){
+  if(dist(b.segments[idx][1-drag.end],a)<1e-8)return
+  b.segments[idx][drag.end]=a
+ }else{
+  let old=selected==='g'?x.g[idx]:b.marks[idx].q
+  for(let s of b.segments)for(let k=0;k<2;k++)if(dist(s[k],old)<1e-9&&dist(s[1-k],a)>1e-8)s[k]=a
+  if(selected==='g')x.g[idx]=a
+  else b.marks[idx].q=a
+ }
+ drag.moved=true;boardDraw()
+}
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||$('dialog').open)return
+ if(drag)Object.assign(x,drag.before)
+ moving=-1;ghost=errorLine=drag=null;start=-1;unselect();render()
+})
+
+
+
+const fresh=()=>({b:emptyBoard(),g:[],d:[],c:Array(12).fill(0),pick:0,step:1})
+let S={version:3,id:0,k:4,v:[],closed:false,data:titles.map(fresh),proof:false}
 try{
  let s=JSON.parse(localStorage.getItem(key))
- if(s.id===2){s.id=3;s.k=3;s.data[3]=s.data[2]}
+ if(s.version!==3){s.data[5]=fresh();s.version=3;s.data[6].step=1}
  if(!Number.isInteger(s.id)||!titles[s.id]||!Number.isInteger(s.k)||s.k<3||s.k>10||typeof s.closed!=='boolean'||problem(s.v,s.closed)||!Array.isArray(s.data)||s.data.length!==7)throw 0
  s.data.forEach((a,i)=>{
-  let b=i===6?s.v:lesson(i,s.k).p
-  if(!Array.isArray(a.g)||!a.g.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inside(b,q))||!Array.isArray(a.d)||!a.d.every((e,j)=>Array.isArray(e)&&e.length===2&&legal(b,a.d.slice(0,j),e))||!Array.isArray(a.c)||a.c.length!==12||![...a.c,a.pick].every(v=>[0,1,2,3].includes(v))||![1,2,3,4,5].includes(a.step))throw 0
+  let b=i===6?s.v:lesson(i,s.k).p;if(i===5)b=b.map(([u,v])=>[u,2-v])
+  if(!validBoard(a.b,b)||typeof a.b.hidden!=='boolean'||typeof a.b.areas!=='boolean')a.b=emptyBoard()
+  if(!Array.isArray(a.g)||!a.g.every(q=>Array.isArray(q)&&q.length===2&&q.every(Number.isFinite)&&inside(b,q))||!Array.isArray(a.d)||!a.d.every((e,j)=>Array.isArray(e)&&e.length===2&&legal(b,a.d.slice(0,j),e))||!Array.isArray(a.c)||a.c.length!==12||![...a.c,a.pick].every(v=>[0,1,2,3].includes(v))||![1,2,3,4,5,6,7].includes(a.step))throw 0
  })
  s.proof=s.proof===true&&s.closed&&s.id===6;S=s
 }catch{}
+
 let mode='',info=false,historyV=[],future=[],ghost=null,errorLine=null,chosen=-1,triangles=[],example,deep=false
-function resetUI(){clear();info=deep=false;mode='';chosen=-1;errorLine=ghost=null}
+if(!S.closed)historyV=S.v.map((_,i)=>S.v.slice(0,i))
+function resetUI(){clear();switchTool(0);info=deep=false;mode='';chosen=-1;errorLine=ghost=null}
 function vertices(v,closed=false){
  S.v=v;S.closed=closed;S.data[6]=fresh();S.proof=false;resetUI()
 }
@@ -260,7 +539,7 @@ function setPoint(a){
  if(notice){errorLine=a.every(Number.isFinite)?v:null;render();return}
  historyV.push(p);future=[];vertices(v);render()
 }
-function resizeComb(n){S.k=n;S.data[3]=fresh();resetUI();notice='Число зубцов изменилось. Расстановка сброшена.'}
+function resizeComb(n){S.k=n;S.data[3]=fresh();resetUI();notice='Число зубцов изменилось. Расстановка сброшена вместе с построениями.'}
 const forward=(label,f,off=false)=>btn(label,f,'blue',off)
 function verdict(g){
  const bound=example?example.g.length:lowerBound(p)
@@ -272,32 +551,22 @@ function verdict(g){
 function research(){
  let html=''
  if(id===3)html+=row(btn('− Убрать зубец',()=>resizeComb(S.k-1),'',S.k===3),btn('+ Добавить зубец',()=>resizeComb(S.k+1),'',S.k===10))
- if(id===6){
-  html+=forward('Разделить на треугольники',()=>{S.proof=true;go(1)})+btn('Редактировать вершины',()=>{resetUI();mode='move'})
- }else{
-  html+=btn(info?'Скрыть пояснение':id===0?'Обсудить ответ':id===3?'Показать закономерность':'Обсудить необходимость',()=>{info=!info;solo=false})
-  if(info){
-   html+='<div class="explain">'+(!id?'В выпуклом зале отрезок между любыми двумя его точками остаётся внутри. Поэтому один охранник видит весь зал.':
-   'Цветом показано, откуда видна каждая метка. Отрезок видимости работает в обе стороны. Области не касаются даже краями, поэтому каждой метке нужен свой охранник. '+(id===3?'Для K зубцов нужны K охранников. По одному у каждого входа достаточно. Можно построить музей, которому потребуется сколько угодно охранников. В нашей программе показано до десяти зубцов, но конструкцию можно продолжать.':id===5?'Углов одинаково — 12. Но одному музею нужны три охранника, другому четыре. Значит, число углов не определяет точный минимум. А может ли оно дать гарантию?':''))+'</div>'
-  }
-  if(id)html+=btn('Показать пример расстановки',()=>{edit(example.g);info=false})
+ if(id===6)html+=forward('Разделить на треугольники',()=>{S.proof=true;go(1)})+btn('Редактировать вершины',()=>{resetUI();mode='move'})
+ html+=boardPanel()
+ if(example){
+  html+=btn('Показать контрольные точки',()=>preset(false))+btn('Показать области для точек',()=>preset(true))+
+  btn('Показать пример расстановки',()=>{saveAction();unselect();x.g=structuredClone(example.g);x.b.areas=false})+
+  btn(info?'Скрыть объяснение':'Показать объяснение',()=>info=!info)
+  if(info)html+=status([
+   'В выпуклом зале весь отрезок между любыми двумя точками лежит в зале. Поэтому достаточно одного охранника.',
+   'Из глубины каждого крыла луч должен пройти через его вход. Области не пересекаются. Двое у входов видят оба крыла и коридор.',
+   'У трёх дальних точек нет попарных пересечений областей видимости. Три охранника у входов видят свои зубцы и общий коридор.',
+   'Для K зубцов нужны K охранников. Области дальних точек разделены, а по одному у каждого входа достаточно. Здесь до десяти зубцов, но продолжать можно сколько угодно. Общего конечного числа нет.',
+   'Продолжения боковых стен ограничивают три непересекающиеся области. Нужно хотя бы три охранника. По одному у основания каждой ниши достаточно.',
+   'Продлите стороны зубцов. Между соседними треугольниками остаётся зазор 0,5. Нужны четыре охранника. С оснований они видят свои зубцы и общую трапецию. При тех же 12 углах в прошлом зале хватило трёх.'
+  ][id],true)
  }
- let result=coverage(p,x.g)
- draw(x.g,solo?sight(p,x.g[sel]):result.tris,[],[],false)
- if(info&&id)witnesses()
- return row('Углов: '+p.length,'<b>Охранников: '+x.g.length+'</b>')+
- status(result.full?'✓ Весь зал под наблюдением<br>'+verdict(x.g):'◐ Остались слепые зоны',result.full)+
- row(btn('↶ Отменить',()=>{redo.push(x.g);x.g=undo.pop();sel=-1;solo=false},'',!undo.length),btn('↷ Повторить',()=>{undo.push(x.g);x.g=redo.pop();sel=-1;solo=false},'',!redo.length))+
- row(btn('Удалить',()=>edit(x.g.filter((_,i)=>i!==sel)),'',sel<0),btn('Убрать всех',()=>edit([]),'',!x.g.length))+
- btn(solo?'Показать всех':'Обзор выбранного',()=>{solo=!solo;info=false},solo?'blue':'',sel<0)+
- (id===6&&!result.full&&x.g.length>=4?'Мы пока не нашли расстановку. Это ещё не доказывает, что её нет.':'')+html
-}
-function witnesses(){
- let r=1/svg.getScreenCTM().a
- svg.innerHTML+=example.w.map((q,i)=>{
-  let color=['#006bc1','#b92c64','#007455','#702ca5'][i%4]
-  return '<g opacity=".66">'+sight(p,q).map(t=>'<polygon points="'+t.join(' ')+'" fill="'+color+'" stroke="'+color+'" stroke-width="'+r+'"/>').join('')+'</g><circle cx="'+q[0]+'" cy="'+q[1]+'" r="'+9*r+'" stroke="white" stroke-width="'+3*r+'" fill="'+color+'"/>'
- }).join('')
+ return html
 }
 function go(n){x.step=n;resetUI()}
 function proofPanel(){
@@ -306,6 +575,7 @@ function proofPanel(){
  triangles=order
  let bad=order.filter(t=>{let a=t.map(i=>x.c[i]).filter(Boolean);return new Set(a).size<a.length})
  let valid=ready&&!bad.length&&x.c.every(Boolean)
+ if(x.step>4&&(!x.pick||x.c.filter(v=>v===x.pick).length>Math.min(...[1,2,3].map(k=>x.c.filter(v=>v===k).length))))x.step=4
  if(!ready)x.step=1
  if(x.step>3&&!valid)x.step=3
  stage=x.step
@@ -330,14 +600,19 @@ function proofPanel(){
   paint=x.c
   if(stage===4){
    html='Какой цвет выгоднее выбрать для охранников?'+counts.map((n,i)=>btn(names[i+1]+' · '+n,()=>{x.pick=i+1;frame=0},'color'+(i+1)+(x.pick===i+1?' active':''))).join('')
-   ok=!!x.pick
-   if(ok){hi=[order[frame]];html+='В каждом треугольнике есть вершина выбранного цвета. Значит, каждый треугольник охраняется, а вместе с ними — весь музей. Нажмите на треугольник.'}
+   ok=!!x.pick&&counts[x.pick-1]===counts[rare-1]
+   if(x.pick&&!ok)html+='Есть цвет с меньшим числом вершин.'
+  }else if(stage===5){
+   hi=[order[frame]]
+   html='В каждом треугольнике есть вершина выбранного цвета. Её охранник видит весь треугольник. Вместе они охраняют весь музей.'+
+    btn('Другой треугольник · '+(frame+1)+'/10',()=>frame=(frame+1)%10)
+  }else if(stage===6){
+   html='Всего 12 вершин и три цвета. Могло ли каждого цвета оказаться хотя бы пять?'+
+    (info?'Тогда вершин было бы хотя бы 15. Значит, какого-то цвета не больше четырёх. На эти вершины и ставим охранников.':forward('Раскрыть ответ',()=>info=true))
   }else{
-   html='Всего 12 вершин. Могло ли каждого цвета оказаться хотя бы пять?'
-   if(!info)html+=forward('Раскрыть ответ',()=>{info=true;x.pick=rare})
-   else{
-    html+='<p>Тогда вершин было бы хотя бы 15. Значит, какого-то цвета не больше четырёх. На эти вершины и ставим охранников.</p>'+
-    'Для вашего музея способ нашёл решение. Охранников — '+counts[rare-1]+'. Любой простой многоугольный музей с 12 углами, без дыр и внутренних перегородок, можно охранять четырьмя или меньшим числом охранников. В музее № 5 трёх недостаточно, поэтому улучшить гарантию нельзя.'+
+   html='Любой простой многоугольный музей с 12 углами, без дыр и внутренних перегородок, можно охранять четырьмя или меньшим числом охранников.'+
+    status('На вашем плане охранников: '+counts[x.pick-1],true)+
+    '<details><summary>Гарантия и минимум</summary>Четырёх хватит для любой формы. Конкретному музею может хватить меньше. В музее № 6 трёх недостаточно.</details>'+
     btn(deep?'Закрыть обход':'Почему трёх цветов хватит?',()=>{deep=!deep;frame=0})+
     '<details><summary>Общая формула</summary>Для N углов достаточно ⌊N/3⌋ охранников. Разделите N на три и отбросьте дробную часть. Это гарантия для любой формы, а не точный минимум для каждого музея.</details>'
     if(deep){
@@ -346,16 +621,15 @@ function proofPanel(){
      status(frame?'Через общую сторону переходим к новой вершине. Два цвета уже есть, даём третий.':'Первый треугольник получает три цвета.',true)+btn(frame===9?'Сначала':'Дальше · '+(frame+1)+'/10',()=>frame=(frame+1)%10)
     }
    }
-  }
   if(x.pick&&!deep){
    g=p.filter((_,i)=>x.c[i]===x.pick)
    if(hi.length)sel=g.indexOf(p[hi[0].find(i=>x.c[i]===x.pick)])
   }
  }
  let result=coverage(p,g)
- if(g.length)html+=status('Охранников: '+g.length+(result.full?' · Весь зал под наблюдением<br>'+verdict(g):' · Остались слепые зоны'),result.full)
+ if(g.length)html+=status('Охранников: '+g.length+(result.full?' · Весь зал под наблюдением':' · Остались слепые зоны'),result.full)
  draw(g,result.tris,paint,hi,true)
- return '<small>РАЗБОР · '+stage+' / 5</small>'+html+row(btn('Назад',()=>stage===1?leave():go(stage-1)),stage<5?forward('Далее →',()=>go(stage+1),!ok):'')+btn('Вернуться к расстановке',leave)
+ return '<small>РАЗБОР · '+stage+' / 7</small>'+html+row(btn('Назад',()=>stage===1?leave():go(stage-1)),stage<7?forward('Далее →',()=>go(stage+1),!ok):'')+btn('Вернуться к расстановке',leave)
 }
 function leave(){S.proof=false;resetUI()}
 
@@ -407,14 +681,19 @@ function upload(){
 let editing=false
 function render(){
  actions=[];id=S.id;proof=S.proof;x=S.data[id];example=id===6?null:lesson(id,S.k);p=example?.p||S.v
+ if(id===5){
+  const flip=([u,v])=>[u,2-v]
+  p=example.p.map(flip);example.g=example.g.map(flip);example.w=example.w.map(flip)
+ }
  editing=id===6&&(!S.closed||mode==='move')
- $('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave()},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
+ $('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave();$('aside').scrollTop=0},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
  $('#top').innerHTML='<b>'+titles[id]+(id===3?' · '+S.k:'')+'</b>'+btn('↓ PNG',png)
- let panel=proof?proofPanel():'<p>'+(id===3&&S.k===3?prompts[2]:prompts[id])+'</p>'+(editing?editor():research())
+ $('#tools').innerHTML=editing||proof?'':tools.map((label,i)=>btn(label,()=>switchTool(i),i===tool?'blue':'')).join('')
+ let panel=proof?proofPanel():'<p>'+(prompts[id])+'</p>'+(editing?editor():research())
  if(id===6&&!proof)panel+=row(btn('Импорт JSON',upload),btn('↓ JSON',()=>download(new Blob([JSON.stringify({version:1,vertices:p})]),'json'),'',!S.closed))
  try{localStorage.setItem(key,JSON.stringify(S))}catch{notice='Сохранение в браузере недоступно'}
  $('aside').innerHTML=(notice?status(notice):'')+panel
- $('footer').textContent=proof?'Диагонали — воображаемые линии, не стены.':editing?'X растёт вправо, Y вниз. Начало в левом верхнем углу.':solo?'Показан обзор одного охранника. Статус учитывает всех.':info&&id?'Цветные области показывают возможные позиции наблюдателя.':'Нажмите в зале, чтобы поставить охранника. Перетащите его или нажмите для выбора.'
+ $('footer').textContent=proof?'Диагонали — воображаемые линии, не стены.':editing?'X растёт вправо, Y вниз. Начало в левом верхнем углу.':solo?'Показан обзор одного охранника. Статус учитывает всех.':first?'Выберите второй конец отрезка · Esc — отменить':['Нажмите в зале или перетащите охранника.','Отметьте место на плане. Точка не освещает зал.','Выберите два конца отрезка.','Нажмите на стену, чтобы продолжить её.','Выберите объект на плане.'][tool]
 }
 const round=q=>q.map(Math.round)
 svg.onpointerdown=e=>{
@@ -427,7 +706,7 @@ svg.onpointerdown=e=>{
   return
  }
  if(proof){
-  if(stage===4&&x.pick){
+  if(stage===5&&x.pick){
    let n=triangles.findIndex(t=>inside(t.map(j=>p[j]),q));if(n>=0)frame=n
   }else if(d<=Math.min(20*r,.49)){
    if(stage===1){
@@ -442,12 +721,7 @@ svg.onpointerdown=e=>{
   }
   render();return
  }
- let [j,l]=nearest(q,x.g)
- if(l>Math.min(17*r,.45)){
-  if(!inside(p,q)&&nearest(q,edges(p).map(a=>project(q,...a)))[1]>3.5*r)return
-  edit([...x.g,snap(q,r)]);j=x.g.length-1
- }
- info=false;sel=j;drag={q,g:x.g};svg.setPointerCapture(e.pointerId);render()
+ boardDown(q,r,e)
 }
 svg.onpointermove=e=>{
  if(!e.isPrimary)return
@@ -462,17 +736,16 @@ svg.onpointermove=e=>{
  if(!drag||dist(q,drag.q)<3*r&&!drag.moved)return
  let a=snap(q,r)
  if(!inside(p,a))return
- drag.moved=true;x.g=drag.g.with(sel,a)
- draw(x.g,solo?sight(p,a):x.g.flatMap(v=>sight(p,v)),[],[],false)
+ boardMove(a)
 }
 svg.onlostpointercapture=()=>{
  if(moving>=0&&ghost&&dist(ghost[moving],p[moving])){
   notice=problem(ghost)
-  if(!notice){if(!x.g.length&&!x.d.length||confirm('Изменить зал и сбросить расстановку и построения?')){vertices(ghost,true);mode='move'}}
+  if(!notice){if(!x.g.length&&!x.d.length&&!x.b.marks.length&&!x.b.segments.length&&!x.b.lines.length||confirm('Изменить зал и сбросить расстановку и построения?')){vertices(ghost,true);mode='move'}}
   else errorLine=ghost
  }
  moving=-1;ghost=null
- if(drag?.moved){undo.push(drag.g);redo=[]}
+ if(drag?.moved)saveAction(drag.before)
  drag=null;render()
 }
 new ResizeObserver(render).observe(svg)
@@ -480,4 +753,10 @@ render()
 
 
 
+
+
+
+
+
 </script></html>
+
