@@ -18,7 +18,7 @@ aside .active{border:2px solid currentColor}
 </style>
 <header><b><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#205be0"/><path d="M7 15L20 8L33 15ZM8 31H32M12 19V27M20 19V27M28 19V27" stroke="white" stroke-width="3" fill="white"/></svg>Ограбление музея</b><nav></nav><button id=settings aria-label="Настройки">⚙</button></header>
 <main><section><div id=top></div><div id=field><svg id=map></svg></div><footer></footer></section><aside></aside></main>
-<dialog><h2>Настройки</h2><button id=reset>Сбросить весь прогресс</button><button onclick="this.parentNode.close()">Закрыть</button></dialog>
+<dialog><h2>Настройки</h2><button id=discuss hidden>Перейти к разбору</button><button id=reset>Сбросить весь прогресс</button><button onclick="this.parentNode.close()">Закрыть</button></dialog>
 <script type=module>const eps=1e-9, sub=([x,y],[a,b])=>[x-a,y-b], cross=([x,y],[a,b])=>x*b-y*a,
  orient=(a,b,c)=>cross(sub(b,a),sub(c,a)), dist=(a,b)=>Math.hypot(...sub(a,b)),
  mix=(a,b,t)=>a.map((v,i)=>v+t*(b[i]-v)), edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]),
@@ -163,7 +163,14 @@ let proof=false,p,x,id,stage,sel=-1,solo=false,start=-1,frame=0,notice='',undo=[
 function clear(){sel=start=-1;solo=false;frame=0;notice='';undo=[];redo=[];drag=null}
 function btn(label,fn,cls='',off=false){return '<button class="'+cls+'" '+(off?'disabled':'')+' data-i="'+(actions.push(fn)-1)+'">'+label+'</button>'}
 document.addEventListener('click',e=>{let b=e.target.closest('[data-i]');if(b){actions[b.dataset.i]();render()}})
-settings.onclick=()=>$('dialog').showModal()
+settings.onclick=()=>{
+ $('#discuss').hidden=id!==6||!S.closed||proof||editing
+ $('dialog').showModal()
+}
+$('#discuss').onclick=()=>{
+ $('dialog').close()
+ resetUI();S.proof=true;render()
+}
 reset.onclick=()=>{if(confirm('Удалить все позиции, свой музей и построения?')){localStorage.removeItem(key);location.reload()}}
 function edit(g){undo.push(x.g);redo=[];x.g=g;sel=-1;solo=false}
 const row=(a,b)=>'<div class=row>'+a+b+'</div>',status=(s,ok)=>'<article class="'+(ok?'ok':'')+'">'+s+'</article>'
@@ -193,12 +200,15 @@ function snap(q,r){
  return l<Math.min(6*r,.22)?list[j]:q
 
 }
-const titles=['Выпуклый зал','Музей буквой П','Перевёрнутая Ш','Всё больше зубцов','Двенадцать углов — первый музей','Двенадцать углов — второй музей','Строим свой музей']
+// Keep storage slots stable across lesson revisions.
+const screens=[0,1,3,4,5,6]
+const titles=['Выпуклый зал','Два крыла',null,'Всё больше зубцов','Двенадцать углов — первый музей','Двенадцать углов — второй музей','Строим свой музей']
 const prompts=['Сколько охранников нужно? Где его можно поставить?','Почему одного не хватает?','Можно ли обойтись двумя? Как доказать, что нельзя?','Есть ли одно число охранников, которого хватит для любого музея?','Сколько охранников потребуется этому музею?','А здесь? Сравните с предыдущим залом.','Придумайте музей с 12 углами, для которого не хватит четырёх охранников.']
 const fresh=()=>({g:[],d:[],c:Array(12).fill(0),pick:0,step:1})
 let S={id:0,k:3,v:[],closed:false,data:titles.map(fresh),proof:false}
 try{
  let s=JSON.parse(localStorage.getItem(key))
+ if(s.id===2){s.id=3;s.k=3;s.data[3]=s.data[2]}
  if(!Number.isInteger(s.id)||!titles[s.id]||!Number.isInteger(s.k)||s.k<3||s.k>10||typeof s.closed!=='boolean'||problem(s.v,s.closed)||!Array.isArray(s.data)||s.data.length!==7)throw 0
  s.data.forEach((a,i)=>{
   let b=i===6?s.v:lesson(i,s.k).p
@@ -226,7 +236,7 @@ function research(){
  let html=''
  if(id===3)html+=row(btn('− Убрать зубец',()=>resizeComb(S.k-1),'',S.k===3),btn('+ Добавить зубец',()=>resizeComb(S.k+1),'',S.k===10))
  if(id===6){
-  html+=forward('Почему четырёх всегда хватит?',()=>{resetUI();S.proof=true})+btn('Редактировать вершины',()=>{resetUI();mode='move'})
+  html+=btn('Редактировать вершины',()=>{resetUI();mode='move'})
  }else{
   html+=btn(info?'Скрыть пояснение':id===0?'Обсудить ответ':id===3?'Показать закономерность':'Обсудить необходимость',()=>{info=!info;solo=false})
   if(info){
@@ -288,7 +298,7 @@ function proofPanel(){
    if(!info)html+=forward('Раскрыть ответ',()=>{info=true;x.pick=rare})
    else{
     html+='<p>Тогда вершин было бы хотя бы 15. Значит, какого-то цвета не больше четырёх. На эти вершины и ставим охранников.</p>'+
-    'Для вашего музея способ нашёл решение. Охранников — '+counts[rare-1]+'. Любой простой многоугольный музей с 12 углами, без дыр и внутренних перегородок, можно охранять четырьмя или меньшим числом охранников. В музее № 6 трёх недостаточно, поэтому улучшить гарантию нельзя.'+
+    'Для вашего музея способ нашёл решение. Охранников — '+counts[rare-1]+'. Любой простой многоугольный музей с 12 углами, без дыр и внутренних перегородок, можно охранять четырьмя или меньшим числом охранников. В музее № 5 трёх недостаточно, поэтому улучшить гарантию нельзя.'+
     btn(deep?'Закрыть обход':'Почему трёх цветов хватит?',()=>{deep=!deep;frame=0})+
     '<details><summary>Общая формула</summary>Для N углов достаточно ⌊N/3⌋ охранников. Разделите N на три и отбросьте дробную часть. Это гарантия для любой формы, а не точный минимум для каждого музея.</details>'
     if(deep){
@@ -359,9 +369,9 @@ let editing=false
 function render(){
  actions=[];id=S.id;proof=S.proof;x=S.data[id];example=id===6?null:lesson(id,S.k);p=example?.p||S.v
  editing=id===6&&(!S.closed||mode==='move')
- $('nav').innerHTML=titles.map((title,i)=>btn(i+1,()=>{S.id=i;leave()},i===id?'active':'').replace('<button','<button title="'+title+'"')).join('')
+ $('nav').innerHTML=screens.map((i,n)=>btn(n+1,()=>{S.id=i;leave()},i===id?'active':'').replace('<button','<button title="'+titles[i]+'"')).join('')
  $('#top').innerHTML='<b>'+titles[id]+(id===3?' · '+S.k:'')+'</b>'+btn('↓ PNG',png)
- let panel=proof?proofPanel():'<p>'+prompts[id]+'</p>'+(editing?editor():research())
+ let panel=proof?proofPanel():'<p>'+(id===3&&S.k===3?prompts[2]:prompts[id])+'</p>'+(editing?editor():research())
  if(id===6&&!proof)panel+=row(btn('Импорт JSON',upload),btn('↓ JSON',()=>download(new Blob([JSON.stringify({version:1,vertices:p})]),'json'),'',!S.closed))
  try{localStorage.setItem(key,JSON.stringify(S))}catch{notice='Сохранение в браузере недоступно'}
  $('aside').innerHTML=(notice?status(notice):'')+panel
