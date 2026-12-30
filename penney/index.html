@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Орёл, решка — кто раньше?</title>
+<style>*{box-sizing:border-box}
+:root{--ink:#20203d;--gold:#ffcf39;--mint:#76e4c4;--purple:#c3a6ff;--line:2px solid var(--ink)}
+body{margin:0;color:var(--ink);background:radial-gradient(#ded9cb 1px,transparent 1.3px) 0 0/18px 18px,#fffaf0;font:17px/1.35 "Segoe UI",sans-serif}
+main{width:min(1060px,94%);margin:24px auto}
+header,.row,nav,.actions,.series,.coins,.players,.picker,#track{display:flex;align-items:center;gap:12px}
+header,.row{justify-content:space-between}
+.brand{font-size:30px;text-align:center;background:var(--gold);width:48px;line-height:44px;border-radius:50%;border:var(--line);box-shadow:2px 3px;transform:rotate(-16deg)}
+h1,h2{margin:0;font-weight:900;letter-spacing:-.04em}
+h1{font-size:clamp(24px,3.55vw,42px);margin-right:auto}
+h2{font-size:23px}
+button{color:inherit;background:white;font:700 16px "Segoe UI",sans-serif;padding:10px 16px;cursor:pointer;border:var(--line);border-radius:12px;box-shadow:0 3px var(--ink)}
+button:disabled{opacity:.52;cursor:default;box-shadow:none}
+button:enabled:hover{filter:brightness(.95);transform:translateY(-1px)}
+button:enabled:active{transform:translateY(2px);box-shadow:none}
+:focus-visible{outline:4px solid #1661ff;outline-offset:3px}
+nav{margin:18px auto;width:fit-content;background:white;border:var(--line);border-radius:30px;padding:4px;gap:2px}
+nav button,.picker button{box-shadow:none;border:0;border-radius:22px;padding:8px 18px}
+[aria-pressed=true]{color:white;background:var(--ink)}
+section{background:white;border:var(--line);border-radius:22px;padding:18px 24px;box-shadow:3px 4px var(--ink);margin-top:18px;min-width:0}
+.players{gap:20px;align-items:stretch}
+.players section{flex:1;background:var(--mint);margin:0;text-align:center;padding:12px}
+.players section+section{background:var(--purple)}
+.coins,.picker,.series{justify-content:center}
+.coins{margin:9px auto 13px}
+.coin{display:block;width:min(9vw,100px);filter:drop-shadow(0 3px 0 var(--ink));flex:none}
+.picker{gap:5px;flex-wrap:wrap}
+.picker button{padding:7px 0;width:11%;border-radius:8px;font-size:15px}
+#track{overflow:auto;min-height:84px;background:#f6f5fb;border:2px dashed #c9c7d7;border-radius:14px;padding:9px;margin:10px 0;gap:7px}
+#track:empty:after{content:"Здесь появятся результаты бросков";margin:auto;color:#626078;text-align:center}
+#track .coin{width:55px;opacity:.55}
+#track .coin:nth-last-child(-n+3){opacity:1;outline:2px solid var(--ink);outline-offset:1px;border-radius:50%}
+#track.won .coin:nth-last-child(-n+3){outline:4px solid #129460}
+#status{text-align:center;font-weight:700;margin-bottom:12px}
+.actions{display:grid;grid-template-columns:1.2fr 1.35fr .65fr 1fr}
+.actions button{padding:13px 3px}
+#toss,#example,mark{background:var(--gold)}
+#toss{font-size:18px}
+#auto{background:var(--ink);color:white}
+#reset{border:none;box-shadow:none;text-decoration:underline;font-size:14px;padding:4px}
+small,footer{font-weight:500;letter-spacing:0;font-size:15px}
+#score{font-weight:700;margin:12px 0 6px}
+#score span:last-child{text-align:right}
+.bar{background:var(--purple);border:var(--line);border-radius:16px;overflow:hidden}
+.bar div{height:16px;background:var(--mint)}
+.series{margin:17px auto 4px;font-weight:bold;flex-wrap:wrap}
+.series button{padding:7px 18px}
+footer{text-align:center;margin:20px auto}
+#lesson{line-height:1.55}
+#lesson h2:not(:first-child){margin-top:24px}
+.scheme,#rule{background:#fff3bf;padding:12px;border-radius:10px;font-weight:bold}
+table{width:100%;border-collapse:collapse;text-align:center;margin-bottom:16px}
+td,th{padding:6px;border-bottom:1px solid #ddd}
+@media(max-width:900px){.picker button{width:22%}.actions{grid-template-columns:1fr 1fr}.actions button{height:100%}}
+@media(max-width:650px){
+main{margin:14px auto}body{font-size:15px}.brand{display:none}header button{max-width:100px}
+button,nav button,.series button,#toss{font-size:14px;padding:9px}
+nav{margin:12px auto}.players,.coins,.series,.actions{gap:7px}
+section,.players section{padding:10px 6px;border-radius:14px;box-shadow:1px 3px}
+.arena,.stats,#lesson{padding:12px}
+h2{font-size:18px}.coin{width:29%}.picker button{font-size:12px;width:46%;padding:8px 0}
+#track .coin{width:45px}small{display:block}#reset{max-width:110px}
+table{font-size:13px}td,th{padding:4px}
+}
+@media(prefers-reduced-motion:no-preference){#track .coin:last-child{animation:flip .3s ease-out}@keyframes flip{from{transform:rotateY(270deg)}}}
+</style>
+<main>
+<header><div class="brand" aria-hidden="true">★</div><h1>Орёл, решка — кто раньше?</h1><button id="why" aria-expanded="false" aria-controls="lesson">Почему так?</button></header>
+<section hidden id="lesson">
+<h2>1. Равновероятные тройки — не равные шансы в гонке</h2>
+<p>На трёх заранее выбранных бросках каждая конкретная тройка имеет вероятность 1/8. Но здесь мы ждём первое появление одной из двух троек в длинной последовательности. Соседние тройки перекрываются, а начало одной комбинации может мешать появлению другой. Поэтому шансы в соревновании могут различаться.</p>
+<h2>2. ООО против РОО</h2>
+<p>ООО выигрывает, только если первые три броска — орлы. Вероятность этого 1/8.</p>
+<p>Если до появления ООО уже выпала хотя бы одна решка, то перед первыми тремя орлами подряд будет решка и два орла — РОО. Эта комбинация успеет появиться раньше.</p>
+<div class="scheme">… <mark>Р О О</mark> <s>О</s> &nbsp; Игра уже окончена!</div>
+<p>Поэтому ООО выигрывает с вероятностью <b>1/8</b>, а РОО — <b>7/8</b>. Вероятность того, что обе комбинации будут отсутствовать бесконечно, равна нулю.</p>
+<button id="example">Поставить этот пример</button>
+<h2>3. Как ответить на первый выбор</h2>
+<p>Пусть соперник выбрал a, b, c. Берём второй символ b, меняем его на противоположный, затем дописываем первые два символа соперника — a, b.</p>
+<div id="rule"></div>
+<p>Так для любой первой тройки получаем ответ с вероятностью победы больше половины. Это преимущество, а не гарантия победы.</p>
+<p>Для каждой строки шансы рассчитаны отдельно. После броска учитываем самое длинное окончание ленты, с которого может начаться одна из троек. Шанс из такого состояния равен среднему шансов после орла и после решки.</p>
+<table><thead><tr><th>Первый выбор</th><th>Ответ</th><th>Шанс победы второго</th></tr></thead><tbody></tbody></table>
+<button id="back">Вернуться к игре</button></section>
+<nav aria-label="Режим"><button id="human">Два игрока</button><button id="bot">Против компьютера</button></nav>
+<div class="players"><section></section><section></section></div>
+<section class="arena">
+<div class="row"><h2>Лента бросков</h2><b id="count"></b></div>
+<div id="track" tabindex="0" aria-label="Результаты бросков"></div>
+<div role="status" id="status"></div>
+<div class="actions"><button id="toss">Бросить монету</button><button id="auto">Бросать автоматически</button><button id="pause">Пауза</button><button id="fresh">Новая партия</button></div>
+</section>
+<section class="stats">
+<div class="row"><h2>Эксперименты <small id="total"></small></h2><button id="reset">Сбросить статистику</button></div>
+<div class="row" id="score"></div><div class="bar"><div></div></div>
+<div class="series">Сыграть серию <button>10</button><button>100</button><button>1 000</button><button>10 000</button><button hidden id="cancel">Отменить серию</button></div>
+</section>
+<footer>Игра Пенни · О — орёл, Р — решка. Одна монета на двоих. Побеждает первая тройка, выпавшая подряд.</footer>
+<div id="warning" role="alert"></div>
+</main><script>const triples=Array.from({length:8},(_,n)=>n.toString(2).padStart(3,'0').replaceAll('0','О').replaceAll('1','Р'))
+const reply=t=>(t[1]==='О'?'Р':'О')+t.slice(0,2)
+
+function round(pair){
+ let tail='', count=0, winner=-1
+ return {
+  get count(){return count},
+  get winner(){return winner},
+  toss(side=Math.random()<.5?'О':'Р'){
+   if(winner>=0)return
+   count++
+   tail=(tail+side).slice(-3)
+   winner=pair.indexOf(tail)
+   return side
+  }
+ }
+}
+
+// Определитель целочисленной матрицы разложением по первой строке.
+function det(m){
+ if(!m.length)return 1
+ return m[0].reduce((s,x,j)=>x?s+(-1)**j*x*det(m.slice(1).map(row=>row.filter((_,k)=>k!==j))):s,0)
+}
+function exact(first,second){
+ const states=[...new Set(['',first[0],second[0],first.slice(0,2),second.slice(0,2)])]
+ const rhs=states.map(()=>0)
+ const matrix=states.map((s,i)=>{
+  const row=states.map((_,j)=>i===j?2:0)
+  for(const side of 'ОР'){
+   let next=s+side
+   if(next===second)rhs[i]++
+   else if(next!==first){
+    while(!states.includes(next))next=next.slice(1)
+    row[states.indexOf(next)]--
+   }
+  }
+  return row
+ })
+ const d=det(matrix), n=det(matrix.map((row,i)=>[rhs[i],...row.slice(1)]))
+ const gcd=(a,b)=>b?gcd(b,a%b):a
+ const g=gcd(n,d)
+ return [n/g,d/g]
+}
+function restore(raw){
+ try{
+  const {pair,bot,wins}=JSON.parse(raw)
+  if(Array.isArray(pair)&&pair.length===2&&pair.every(t=>triples.includes(t))&&pair[0]!==pair[1]&&
+   typeof bot==='boolean'&&(!bot||reply(pair[0])===pair[1])&&Array.isArray(wins)&&wins.length===2&&
+   wins.every(n=>Number.isSafeInteger(n)&&n>=0)&&Number.isSafeInteger(wins[0]+wins[1]))return {pair,bot,wins}
+ }catch{}
+ return {pair:['ООР','РОО'],bot:false,wins:[0,0]}
+}
+if(typeof module!=='undefined')module.exports={triples,reply,round,exact,restore}
+</script><script>const $=id=>document.getElementById(id)
+const key='penney.match.v1'
+let raw
+try{raw=localStorage.getItem(key)}catch{}
+const state=restore(raw)
+let game, timer, batch, target, done
+const names=()=>['Игрок 1',state.bot?'Компьютер':'Игрок 2']
+const number=n=>n.toLocaleString('ru-RU')
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(state))}
+ catch{$('warning').textContent='Хранилище недоступно. Статистика сохранится только до перезагрузки.'}
+}
+function coin(side){
+ const heads=side==='О'
+ return `<svg role="img" aria-label="${heads?'Орёл':'Решка'}" class="coin" viewBox="0 0 100 100">
+ <circle cx="50" cy="50" r="48" fill="${heads?'#ffbf23':'#9dbce3'}" stroke="#20203d" stroke-width="3"/>
+ <circle cx="50" cy="50" r="40" fill="${heads?'#ffdf67':'#e0efff'}" stroke="#20203d" stroke-width="2"/>
+ <path d="M22 30 Q31 17 45 16" stroke="white" fill="none" stroke-width="5" stroke-linecap="round"/>
+ <g fill="#20203d">${heads?'<path d="M32 23l10 7 8-12 8 12 10-7-5 15H37z"/>':'<path d="M50 15l4 9 11 1-8 7 2 10-9-5-9 5 2-10-8-7 11-1z"/>'}
+ <text x="50" y="79" font-family="Arial" font-weight="900" font-size="48" text-anchor="middle">${side}</text></g></svg>`
+}
+const panels=[...document.querySelectorAll('.players section')]
+panels.forEach((p,i)=>{
+ p.innerHTML='<h2></h2><div class="coins"></div><div class="picker"></div>'
+ for(const t of triples){
+  const b=document.createElement('button')
+  b.textContent=t
+  b.onclick=()=>choose(i,t)
+  p.lastChild.append(b)
+ }
+})
+function choose(i,t){
+ if(state.pair[i]===t)return
+ const pair=state.pair.slice()
+ pair[i]=t
+ if(!i&&(state.bot||pair[1]===t))pair[1]=state.bot?reply(t):state.pair[0]
+ match(pair,state.bot)
+}
+function match(pair,bot){
+ Object.assign(state,{pair,bot,wins:[0,0]})
+ fresh()
+ score()
+ save()
+}
+function score(){
+ const wins=state.wins, n=wins[0]+wins[1]
+ $('total').textContent=' · партий '+number(n)
+ $('score').innerHTML=wins.map((w,i)=>'<span>'+names()[i]+' · побед '+number(w)+' · '+(n?(100*w/n).toLocaleString('ru-RU',{maximumFractionDigits:2})+' %':'—')+'</span>').join('')
+ const bar=document.querySelector('.bar')
+ bar.style.background=n?'':'#eee'
+ bar.firstElementChild.style.width=(n?100*wins[0]/n:0)+'%'
+}
+function controls(){
+ const playing=game.count>0&&game.winner<0, lock=playing||!!batch
+ for(const id of ['human','bot','example','reset'])$(id).disabled=lock
+ $('human').setAttribute('aria-pressed',!state.bot)
+ $('bot').setAttribute('aria-pressed',state.bot)
+ panels.forEach((p,i)=>{
+  p.firstChild.textContent=names()[i]
+  p.lastChild.hidden=!!i&&state.bot
+  p.lastChild.style.display=p.lastChild.hidden?'none':''
+  p.children[1].innerHTML=[...state.pair[i]].map(coin).join('')
+  for(const b of p.lastChild.children){
+   b.disabled=lock||!!i&&b.textContent===state.pair[0]
+   b.setAttribute('aria-pressed',b.textContent===state.pair[i])
+   b.setAttribute('aria-label',names()[i]+' — '+b.textContent)
+  }
+ })
+ $('toss').disabled=$('auto').disabled=!!timer||!!batch||game.winner>=0
+ $('pause').disabled=!timer
+ $('fresh').disabled=!!batch
+ document.querySelectorAll('.series button:not(#cancel)').forEach(b=>b.disabled=lock)
+ $('cancel').hidden=!batch
+ const t=state.pair[0]
+ $('rule').innerHTML=[t,t==='ОРР'?'РОО':'ОРР'].map((x,i)=>
+ (i?'Ещё пример':'Первый выбор')+' — '+x+' → '+reply(x)[0]+' + '+x.slice(0,2)+' → '+reply(x)).join('<br>')
+}
+function stop(){
+ clearInterval(timer)
+ timer=null
+}
+function fresh(){
+ stop()
+ game=round(state.pair)
+ $('track').replaceChildren()
+ $('track').className=''
+ $('count').textContent='Бросков — 0'
+ $('status').textContent='Выберите тройки и бросьте монету. Чья тройка выпадет первой?'
+ controls()
+}
+function toss(){
+ const side=game.toss()
+ if(!side)return
+ const track=$('track')
+ track.insertAdjacentHTML('beforeend',coin(side))
+ track.scrollLeft=track.scrollWidth
+ $('count').textContent='Бросков — '+game.count
+ $('status').textContent=(side==='О'?'Орёл':'Решка')+'! Бросаем дальше…'
+ if(game.winner>=0){
+  stop()
+  track.className='won'
+  $('status').textContent='Победитель — '+names()[game.winner]+'! '+state.pair[game.winner]+' · бросков '+game.count
+  state.wins[game.winner]++
+  score()
+  save()
+ }
+ controls()
+}
+$('toss').onclick=toss
+$('auto').onclick=()=>{timer=setInterval(toss,850);toss()}
+$('pause').onclick=()=>{stop();controls();$('status').textContent='Пауза. Продолжайте по одному броску или автоматически.'}
+$('fresh').onclick=fresh
+$('bot').onclick=()=>{if(!state.bot)match([state.pair[0],reply(state.pair[0])],true)}
+$('human').onclick=()=>{if(state.bot)match(state.pair,false)}
+$('reset').onclick=()=>{if(confirm('Обнулить статистику текущего матча?'))match(state.pair,state.bot)}
+
+function finish(){
+ clearTimeout(batch)
+ batch=null
+ controls()
+ $('status').textContent='Серия '+(done===target?'завершена':'остановлена')+'. Сыграно '+number(done)+' из '+number(target)+'.'
+}
+function chunk(){
+ const end=performance.now()+8
+ do{
+  game.toss()
+  if(game.winner>=0){
+   state.wins[game.winner]++
+   done++
+   game=round(state.pair)
+  }
+ }while(done<target&&performance.now()<end)
+ score()
+ save()
+ $('status').textContent='Сыграно '+number(done)+' из '+number(target)
+ if(done===target)finish()
+ else batch=setTimeout(chunk,16)
+}
+document.querySelectorAll('.series button:not(#cancel)').forEach(b=>b.onclick=()=>{
+ fresh()
+ target=Number(b.textContent.replaceAll(' ',''))
+ done=0
+ batch=setTimeout(chunk,20)
+ controls()
+})
+$('cancel').onclick=()=>{game=round(state.pair);finish()}
+document.querySelector('tbody').innerHTML=triples.map(t=>'<tr><td>'+t+'</td><td>'+reply(t)+'</td><td>'+exact(t,reply(t)).join('/')+'</td></tr>').join('')
+$('why').onclick=()=>{
+ $('lesson').hidden=!$('lesson').hidden
+ $('why').setAttribute('aria-expanded',!$('lesson').hidden)
+}
+$('back').onclick=()=>{$('why').click();$('why').focus();window.scrollTo(0,0)}
+$('example').onclick=()=>{match(['ООО','РОО'],false);$('back').click()}
+fresh()
+score()
+save()
+
+</script></html>
